@@ -27,7 +27,7 @@ def summary(month=None):
     budgets = db.get_budgets()
     total = sum(r["amount"] for r in rows)
 
-    spent = {c: 0.0 for c in db.CATEGORIES}
+    spent = {c: 0.0 for c in db.user_categories()}
     for r in rows:
         spent[r["category"]] = spent.get(r["category"], 0.0) + r["amount"]
 

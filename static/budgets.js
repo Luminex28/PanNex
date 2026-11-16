@@ -22,33 +22,6 @@ $("#rows").addEventListener("click", (e) => {
 });
 $("#rows").addEventListener("change", (e) => { if (e.target.matches("input")) { const v = Math.max(0, Number(e.target.value) || 0); e.target.value = v; save(e.target.closest(".stepper").dataset.c, v); } });
 
-// ---------- account ----------
-let me = null;
-async function loadMe() {
-  me = await api("/api/me");
-  const row = (t, s, id, cls = "") => `<button class="li ${cls}" id="${id}" style="width:100%;text-align:left"><span class="txt"><span class="t">${t}</span>${s ? `<span class="s">${s}</span>` : ""}</span></button>`;
-  $("#acct").innerHTML = (me.is_guest
-    ? `<div class="li"><span class="txt"><span class="t">Demo account</span><span class="s">Sample data. Create an account to keep your changes.</span></span></div>`
-      + row("Create account", "Keeps your current data", "signup") + row("Reload sample data", "Replaces everything in this demo", "reset", "danger-row") + row("Sign out and delete demo", "", "logout")
-    : `<div class="li"><span class="txt"><span class="t">${esc(me.email)}</span><span class="s">Signed in</span></span></div>`
-      + row("Sign out", "", "logout") + row("Delete account", "Permanently removes your data", "delete", "danger-row"));
-}
-$("#acct").addEventListener("click", async (e) => {
-  const id = e.target.closest("button.li")?.id; if (!id) return;
-  try {
-    if (id === "signup") location.href = "/login?mode=signup";
-    else if (id === "logout") { if (!me.is_guest || confirm("Signing out deletes this demo account and its data. Continue?")) { await api("/api/auth/logout", { method: "POST" }); location.href = "/login"; } }
-    else if (id === "reset") {
-      if (!confirm("Reload the sample data? Your changes will be replaced.")) return;
-      await api("/api/reset-demo", { method: "POST" }); budgets = await api("/api/budgets"); draw(); loadGoals(); loadRecurring(); toast("Sample data reloaded");
-    } else if (id === "delete") {
-      const pw = prompt("Enter your password to permanently delete your account and all its data:");
-      if (pw === null) return;
-      await api("/api/me", { method: "DELETE", body: JSON.stringify({ password: pw }) }); location.href = "/login";
-    }
-  } catch (err) { toast(err.message, { kind: "bad" }); }
-});
-loadMe();
 api("/api/budgets").then((b) => { budgets = b; draw(); });
 
 // ---------- savings goals ----------
@@ -113,3 +86,33 @@ $("#rec-form").addEventListener("submit", async (e) => {
   } catch (err) { toast(err.message, { kind: "bad" }); }
 });
 loadGoals(); loadRecurring();
+
+// ---------- custom categories ----------
+let pickIcon = null, pickColor = null;
+async function loadCategories() {
+  const d = await api("/api/categories");
+  $("#custom-cats").innerHTML = d.custom.map((c) => `<div class="li" data-name="${esc(c.name)}">${catIcon(c.name)}
+    <span class="txt"><span class="t">${esc(c.name)}</span><span class="s">Custom category</span></span>
+    <button class="btn small danger" data-del aria-label="Delete ${esc(c.name)}">Delete</button></div>`).join("")
+    || `<div class="empty">No custom categories yet. The nine built-in ones are always available.</div>`;
+  $("#icon-grid").innerHTML = d.icons.map((i) => `<button type="button" class="pick" aria-pressed="false" data-i="${i}" aria-label="Icon ${i}">${i}</button>`).join("");
+  $("#color-grid").innerHTML = d.colors.map((c) => `<button type="button" class="swatch" aria-pressed="false" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join("");
+  pickIcon = d.icons[0]; pickColor = d.colors[0];
+  $("#icon-grid .pick").setAttribute("aria-pressed", "true"); $("#color-grid .swatch").setAttribute("aria-pressed", "true");
+}
+$("#icon-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (!b) return; pickIcon = b.dataset.i; $$("#icon-grid .pick").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
+$("#color-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (!b) return; pickColor = b.dataset.c; $$("#color-grid .swatch").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
+$("#cat-form").addEventListener("submit", async (e) => {
+  e.preventDefault(); const f = e.target;
+  try {
+    await api("/api/categories", { method: "POST", body: JSON.stringify({ name: f.name.value, budget: Number(f.budget.value) || 0, icon: pickIcon, color: pickColor }) });
+    toast("Category added", { ms: 1200 }); setTimeout(() => location.reload(), 400);   // reload so every picker on the page shows it
+  } catch (err) { toast(err.message, { kind: "bad" }); }
+});
+$("#custom-cats").addEventListener("click", async (e) => {
+  const row = e.target.closest("[data-name]"); if (!row || !e.target.closest("[data-del]")) return;
+  if (!confirm(`Delete “${row.dataset.name}”? Its expenses move to Other.`)) return;
+  try { await api("/api/categories/" + encodeURIComponent(row.dataset.name), { method: "DELETE" }); location.reload(); }
+  catch (err) { toast(err.message, { kind: "bad" }); }
+});
+loadCategories();

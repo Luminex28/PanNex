@@ -30,11 +30,12 @@
   {% endfor %}
 </nav>{% endif %}
 
+{% if tabs and avatar %}<a class="avatar" href="/account" aria-label="Account" title="Account">{{ avatar }}</a>{% endif %}
 <main>{% block content %}{% endblock %}</main>
 
 <div id="toast" role="status" aria-live="polite"><span class="dot">✓</span><span class="msg"></span><button class="link-btn" hidden></button></div>
 
-<script>window.CATEGORIES = {{ categories|tojson }}; window.AI_LIVE = {{ ai_live|tojson }};</script>
+<script>window.CATEGORIES = {{ categories|tojson }}; window.CATEGORY_META = {{ (category_meta or {})|tojson }}; window.AI_LIVE = {{ ai_live|tojson }};</script>
 <script src="{{ url_for('static', filename='common.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>

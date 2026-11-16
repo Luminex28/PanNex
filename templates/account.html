@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="head">
+  <a href="/" aria-label="Back to overview" style="font-size:28px;line-height:1;padding-right:4px">‹</a>
+  <div class="titles"><h1 class="large-title">Account</h1></div>
+</header>
+<div class="stack">
+  <section class="card profile" id="profile" aria-label="Profile"></section>
+
+  <section><div class="section-title">Your data</div>
+    <div class="list" id="stats"></div></section>
+
+  <section id="pw-sec" hidden><div class="section-title">Password</div>
+    <form class="card card-tight" id="pw-form" style="display:grid;gap:10px" autocomplete="off">
+      <input class="field" type="password" name="current" placeholder="Current password" autocomplete="current-password" required aria-label="Current password">
+      <input class="field" type="password" name="new" placeholder="New password (8+ characters)" autocomplete="new-password" required minlength="8" maxlength="128" aria-label="New password">
+      <button class="btn primary">Change password</button>
+      <p class="muted small">Changing it signs you out on your other devices.</p>
+    </form></section>
+
+  <section><div class="section-title">Manage</div>
+    <div class="list" id="actions"></div></section>
+
+  <p class="foot">General budgeting assistance only. Not investment or financial advice.</p>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='account.js') }}"></script>{% endblock %}

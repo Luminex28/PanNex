@@ -11,6 +11,7 @@ const CAT = {
   "Shopping": ["🛍️", "#ff2d55"], "Bills & Utilities": ["💡", "#ffb400"], "Entertainment": ["🎬", "#af52de"],
   "Education": ["📚", "#5856d6"], "Health": ["💊", "#ff3b30"], "Other": ["✨", "#8e8e93"],
 };
+Object.assign(CAT, window.CATEGORY_META || {});   // the user's own categories: [icon, colour]
 const catIcon = (name, cls = "icon") => {
   const [g, c] = CAT[name] || CAT.Other;
   return `<span class="${cls}" style="background:color-mix(in srgb, ${c} 18%, transparent)" aria-hidden="true">${g}</span>`;

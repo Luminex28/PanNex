@@ -41,6 +41,10 @@ DEFAULT_BUDGETS = {
     "Health": 1500, "Other": 1000,
 }
 
+# Choices offered for custom categories (kept to fixed lists so nothing arbitrary is stored or rendered)
+ICONS = ["🐶", "🏠", "✈️", "🎁", "☕", "🍺", "🎮", "🏋️", "💄", "👶", "🚗", "📱", "🧾", "🎓", "🛠️", "💼", "🌱", "🎵", "📚", "💊", "🍕", "⛽", "🧸", "💰"]
+COLORS = ["#ff9500", "#34c759", "#007aff", "#ff2d55", "#ffb400", "#af52de", "#5856d6", "#00c7be", "#a2845e", "#8e8e93"]
+MAX_CUSTOM_CATEGORIES = 20
 _user = contextvars.ContextVar("bb_user_id", default=None)
 
 
@@ -223,6 +227,14 @@ CREATE TABLE IF NOT EXISTS expenses (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_expenses_user_date ON expenses(user_id, date);
+CREATE TABLE IF NOT EXISTS categories (
+    id {_ID},
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    icon TEXT NOT NULL,
+    color TEXT NOT NULL,
+    UNIQUE (user_id, name)
+);
 CREATE TABLE IF NOT EXISTS budgets (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     category TEXT NOT NULL,
@@ -322,7 +334,7 @@ def set_password(user_id, password_hash):
 
 def delete_user(user_id):
     with conn() as c:
-        for t in ("expenses", "budgets", "recurring", "goals", "password_resets"):  # explicit: SQLite FK cascade needs a pragma
+        for t in ("expenses", "budgets", "recurring", "goals", "categories", "password_resets"):  # explicit: SQLite FK cascade needs a pragma
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (user_id,))
         c.execute("DELETE FROM users WHERE id=?", (user_id,))
 
@@ -395,7 +407,7 @@ def reset_demo():
     """Reload the sample data for the current (guest) user."""
     u = uid()
     with conn() as c:
-        for t in ("expenses", "budgets", "recurring", "goals"):
+        for t in ("expenses", "budgets", "recurring", "goals", "categories"):
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (u,))
         c.many("INSERT INTO budgets(user_id, category, monthly_limit) VALUES (?,?,?)",
                [(u, k, v) for k, v in DEFAULT_BUDGETS.items()])
@@ -525,3 +537,52 @@ def contribute_goal(gid, amount):
 def delete_goal(gid):
     with conn() as c:
         return c.execute("DELETE FROM goals WHERE id=? AND user_id=?", (gid, uid())).rowcount
+
+
+# ---------------- categories (9 built-in + the user's own) ----------------
+def list_custom_categories():
+    with conn() as c:
+        return _rows(c.execute("SELECT name, icon, color FROM categories WHERE user_id=? ORDER BY id", (uid(),)))
+
+
+def user_categories():
+    """Built-in categories plus the current user's custom ones. Falls back to the built-ins with no signed-in user."""
+    if _user.get() is None:
+        return list(CATEGORIES)
+    return CATEGORIES + [r["name"] for r in list_custom_categories()]
+
+
+def category_meta():
+    """{name: [icon, color]} for the current user's custom categories (built-ins are styled in the browser)."""
+    if _user.get() is None:
+        return {}
+    return {r["name"]: [r["icon"], r["color"]] for r in list_custom_categories()}
+
+
+def add_category(name, icon, color, budget=0):
+    with conn() as c:
+        cid = c.insert("INSERT INTO categories(user_id, name, icon, color) VALUES (?,?,?,?)", (uid(), name, icon, color))
+        c.execute("INSERT INTO budgets(user_id, category, monthly_limit) VALUES (?,?,?) "
+                  "ON CONFLICT(user_id, category) DO UPDATE SET monthly_limit=excluded.monthly_limit", (uid(), name, float(budget)))
+        return cid
+
+
+def update_category(name, icon, color):
+    with conn() as c:
+        return c.execute("UPDATE categories SET icon=?, color=? WHERE user_id=? AND name=?", (icon, color, uid(), name)).rowcount
+
+
+def delete_category(name):
+    """Remove a custom category; its expenses and recurring bills move to Other so no history is lost."""
+    with conn() as c:
+        n = c.execute("DELETE FROM categories WHERE user_id=? AND name=?", (uid(), name)).rowcount
+        if n:
+            c.execute("UPDATE expenses SET category='Other' WHERE user_id=? AND category=?", (uid(), name))
+            c.execute("UPDATE recurring SET category='Other' WHERE user_id=? AND category=?", (uid(), name))
+            c.execute("DELETE FROM budgets WHERE user_id=? AND category=?", (uid(), name))
+        return n
+
+
+def count_expenses():
+    with conn() as c:
+        return c.execute("SELECT COUNT(*) AS n FROM expenses WHERE user_id=?", (uid(),)).fetchone()["n"]

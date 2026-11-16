@@ -551,5 +551,102 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(codes, [401, 401, 429, 429])
 
 
+class CustomCategoryTests(unittest.TestCase):
+    def setUp(self):
+        self.c = new_client()
+
+    def add(self, name="Pets", icon="🐶", color="#ff9500", budget=1500, client=None):
+        return (client or self.c).post("/api/categories", json={"name": name, "icon": icon, "color": color, "budget": budget})
+
+    def test_create_use_and_delete(self):
+        r = self.add()
+        self.assertEqual(r.status_code, 201)
+        cats = self.c.get("/api/categories").get_json()
+        self.assertEqual([x["name"] for x in cats["custom"]], ["Pets"])
+        self.assertIn("Pets", [x["category"] for x in self.c.get("/api/summary").get_json()["categories"]])
+        self.assertEqual(self.c.get("/api/budgets").get_json()["Pets"], 1500.0)
+        e = self.c.post("/api/expenses", json={"amount": 300, "category": "Pets"})
+        self.assertEqual((e.status_code, e.json["category"]), (201, "Pets"))
+        d = self.c.delete("/api/categories/Pets")
+        self.assertEqual(d.status_code, 200)
+        moved = [x for x in self.c.get("/api/expenses?limit=5").get_json() if x["id"] == e.json["id"]][0]
+        self.assertEqual(moved["category"], "Other")           # history is kept
+        self.assertNotIn("Pets", self.c.get("/api/budgets").get_json())
+        self.assertEqual(self.c.delete("/api/categories/Pets").status_code, 404)
+
+    def test_validation(self):
+        self.assertEqual(self.add(name="").status_code, 400)
+        self.assertEqual(self.add(name="<script>").status_code, 400)
+        self.assertEqual(self.add(name="x" * 31).status_code, 400)
+        self.assertEqual(self.add(icon="not-an-emoji").status_code, 400)
+        self.assertEqual(self.add(color="red").status_code, 400)
+        self.assertEqual(self.add(budget=-5).status_code, 400)
+        self.assertEqual(self.add(name="food & dining").status_code, 409)     # clashes with a built-in, ignoring case
+        self.assertEqual(self.add().status_code, 201)
+        self.assertEqual(self.add(name="PETS").status_code, 409)
+        # an expense in a category the user does not have is not accepted as-is
+        self.assertEqual(self.c.post("/api/expenses", json={"amount": 5, "category": "Nope", "description": "x"}).get_json()["category"] != "Nope", True)
+
+    def test_limit(self):
+        icons = ["🐶", "🏠", "✈️", "🎁", "☕", "🍺", "🎮", "🏋️", "💄", "👶"]
+        for i in range(20):
+            self.assertEqual(self.add(name=f"Cat {i}", icon=icons[i % len(icons)]).status_code, 201)
+        self.assertEqual(self.add(name="One too many").status_code, 400)
+
+    def test_categories_are_private_to_each_user(self):
+        other = new_client()
+        self.assertEqual(self.add(name="Secret").status_code, 201)
+        self.assertEqual(other.get("/api/categories").get_json()["custom"], [])
+        self.assertEqual(other.delete("/api/categories/Secret").status_code, 404)
+        self.assertEqual(other.post("/api/expenses", json={"amount": 5, "category": "Secret", "description": "x"}).get_json()["category"] != "Secret", True)
+
+    def test_rules_recognise_custom_name(self):
+        self.add(name="Pets")
+        db.set_user(newest_user_id())
+        try:
+            self.assertEqual(ai.categorize_rules("vet visit for my pets"), "Pets")
+            self.assertEqual(ai.categorize_rules("swiggy dinner"), "Food & Dining")
+        finally:
+            db.clear_user()
+
+    def test_edit_icon_and_colour(self):
+        self.add()
+        self.assertEqual(self.c.put("/api/categories/Pets", json={"icon": "🏠", "color": "#34c759"}).status_code, 200)
+        self.assertEqual(self.c.get("/api/categories").get_json()["custom"][0]["icon"], "🏠")
+        self.assertEqual(self.c.put("/api/categories/Pets", json={"icon": "x", "color": "#34c759"}).status_code, 400)
+
+    def test_pages_receive_custom_category_meta(self):
+        self.add(name="Pets")
+        html = self.c.get("/add").get_data(as_text=True)
+        self.assertIn("Pets", html)
+        self.assertIn("CATEGORY_META", html)
+
+
+class AccountPageTests(unittest.TestCase):
+    def test_account_page_and_stats(self):
+        c = new_client()
+        self.assertEqual(c.get("/account").status_code, 200)
+        me = c.get("/api/me").get_json()
+        self.assertGreater(me["expense_count"], 0)
+        self.assertEqual(me["custom_category_count"], 0)
+
+    def test_change_password(self):
+        c = new_client(guest=False)
+        c.post("/api/auth/signup", json={"email": "chg@example.com", "password": "old password 1"})
+        other = new_client(guest=False)
+        other.post("/api/auth/login", json={"email": "chg@example.com", "password": "old password 1"})
+        self.assertEqual(c.post("/api/me/password", json={"current": "wrong", "new": "new password 22"}).status_code, 403)
+        self.assertEqual(c.post("/api/me/password", json={"current": "old password 1", "new": "short"}).status_code, 400)
+        self.assertEqual(c.post("/api/me/password", json={"current": "old password 1", "new": "new password 22"}).status_code, 200)
+        self.assertEqual(c.get("/api/me").status_code, 200)          # this device stays signed in
+        self.assertEqual(other.get("/api/me").status_code, 401)      # other devices are signed out
+        fresh = new_client(guest=False)
+        self.assertEqual(fresh.post("/api/auth/login", json={"email": "chg@example.com", "password": "old password 1"}).status_code, 401)
+        self.assertEqual(fresh.post("/api/auth/login", json={"email": "chg@example.com", "password": "new password 22"}).status_code, 200)
+
+    def test_guest_cannot_change_password(self):
+        self.assertEqual(new_client().post("/api/me/password", json={"current": "x", "new": "new password 22"}).status_code, 403)
+
+
 if __name__ == "__main__":
     unittest.main()

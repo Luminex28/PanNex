@@ -126,7 +126,7 @@ def _clean_expense(d, base=None):
         return None, err("Amount must be between 0 and 1,00,00,000.")
     cat = d.get("category", base.get("category"))
     desc = str(d.get("description", base.get("description")) or "").strip()
-    if not desc and cat in db.CATEGORIES:
+    if not desc and cat in db.user_categories():
         desc = cat  # tap-to-add: amount + category is enough
     if not desc:
         return None, err("Description is required.")
@@ -166,22 +166,27 @@ TABS = [("home", "/", "Overview", "i-home"), ("insights", "/insights", "Insights
         ("assistant", "/assistant", "Assistant", "i-chat")]
 
 
+def _avatar_letter():
+    u = g.user
+    return "👤" if (u is None or u["is_guest"] or not u["email"]) else u["email"][0].upper()
+
+
 def _page(name, template, title):
-    return render_template(template, page=name, title=title, tabs=TABS, categories=db.CATEGORIES,
-                           ai_live=ai.gemini_enabled())
+    return render_template(template, page=name, title=title, tabs=TABS, categories=db.user_categories(), category_meta=db.category_meta(),
+                           avatar=_avatar_letter(), ai_live=ai.gemini_enabled())
 
 
 @app.get("/login")
 def page_login():
     if g.user and not g.user["is_guest"]:
         return redirect("/")
-    return render_template("auth.html", page="auth", title="Sign in", tabs=None, categories=db.CATEGORIES,
+    return render_template("auth.html", page="auth", title="Sign in", tabs=None, categories=db.user_categories(), category_meta=db.category_meta(),
                            ai_live=ai.gemini_enabled())
 
 
 @app.get("/reset")
 def page_reset():
-    return render_template("reset.html", page="auth", title="Reset password", tabs=None, categories=db.CATEGORIES,
+    return render_template("reset.html", page="auth", title="Reset password", tabs=None, categories=db.user_categories(), category_meta=db.category_meta(),
                            ai_live=ai.gemini_enabled())
 
 
@@ -208,6 +213,11 @@ def page_expenses():
 @app.get("/assistant")
 def page_assistant():
     return _page("assistant", "assistant.html", "Assistant")
+
+
+@app.get("/account")
+def page_account():
+    return _page("account", "account.html", "Account")
 
 
 @app.get("/budgets")
@@ -337,7 +347,23 @@ def api_logout():
 
 @app.get("/api/me")
 def api_me():
-    return jsonify(_public_user(g.user))
+    return jsonify({**_public_user(g.user), "expense_count": db.count_expenses(), "custom_category_count": len(db.list_custom_categories())})
+
+
+@app.post("/api/me/password")
+@auth_limited
+def api_change_password():
+    if g.user["is_guest"]:
+        return err("Create an account first to set a password.", 403)
+    d = request.get_json(silent=True) or {}
+    current, new = str(d.get("current") or ""), str(d.get("new") or "")
+    if not check_password_hash(g.user["password_hash"], current):
+        return err("Your current password is incorrect.", 403)
+    if not 8 <= len(new) <= 128:
+        return err("New password must be 8 to 128 characters.")
+    db.set_password(g.user["id"], generate_password_hash(new))
+    _start_session(g.user["id"])  # other devices are signed out, this one stays in
+    return jsonify({"ok": True})
 
 
 @app.delete("/api/me")
@@ -396,7 +422,7 @@ def api_add_expense():
     v, e = _clean_expense(request.get_json(silent=True) or {})
     if e:
         return e
-    category = v["category"] if v["category"] in db.CATEGORIES else ai.categorize(v["description"])[0]
+    category = v["category"] if v["category"] in db.user_categories() else ai.categorize(v["description"])[0]
     return jsonify(_log_result(v["amount"], v["description"], category, v["date"], "manual")), 201
 
 
@@ -409,7 +435,7 @@ def api_edit_expense(eid):
     v, e = _clean_expense(d, old)
     if e:
         return e
-    if v["category"] not in db.CATEGORIES:
+    if v["category"] not in db.user_categories():
         v["category"] = old["category"]
     db.update_expense(eid, v["amount"], v["description"], v["category"], v["date"])
     return jsonify(db.get_expense(eid))
@@ -465,7 +491,7 @@ def api_add_recurring():
     v, e = _clean_expense({**d, "date": None})
     if e:
         return e
-    if v["category"] not in db.CATEGORIES:
+    if v["category"] not in db.user_categories():
         v["category"] = ai.categorize(v["description"])[0]
     try:
         day = int(d.get("day"))
@@ -547,6 +573,57 @@ def api_delete_goal(gid):
     return jsonify({"deleted": db.delete_goal(gid)})
 
 
+# ---------------- custom categories ----------------
+_CAT_NAME = re.compile(r"^[\w &/'’.,()+-]{1,30}$")
+
+
+@app.get("/api/categories")
+def api_categories():
+    return jsonify({"builtin": db.CATEGORIES, "custom": db.list_custom_categories(), "icons": db.ICONS, "colors": db.COLORS,
+                    "max": db.MAX_CUSTOM_CATEGORIES})
+
+
+@app.post("/api/categories")
+def api_add_category():
+    d = request.get_json(silent=True) or {}
+    name = re.sub(r"\s+", " ", str(d.get("name") or "").strip())
+    icon, color = d.get("icon"), d.get("color")
+    if not _CAT_NAME.match(name):
+        return err("Name must be 1 to 30 characters: letters, numbers, spaces and & / ' . , ( ) + -")
+    if icon not in db.ICONS or color not in db.COLORS:
+        return err("Pick an icon and a colour from the lists.")
+    existing = db.user_categories()
+    if name.casefold() in {c.casefold() for c in existing}:
+        return err("You already have a category with that name.", 409)
+    if len(existing) - len(db.CATEGORIES) >= db.MAX_CUSTOM_CATEGORIES:
+        return err(f"You can add up to {db.MAX_CUSTOM_CATEGORIES} custom categories.")
+    try:
+        budget = float(d.get("budget") or 0)
+    except (TypeError, ValueError):
+        return err("Budget must be a number.")
+    if not math.isfinite(budget) or not 0 <= budget <= 10_000_000:
+        return err("Budget must be between 0 and 1,00,00,000.")
+    db.add_category(name, icon, color, budget)
+    return jsonify({"name": name, "icon": icon, "color": color, "budget": budget}), 201
+
+
+@app.put("/api/categories/<path:name>")
+def api_edit_category(name):
+    d = request.get_json(silent=True) or {}
+    if d.get("icon") not in db.ICONS or d.get("color") not in db.COLORS:
+        return err("Pick an icon and a colour from the lists.")
+    if not db.update_category(name, d["icon"], d["color"]):
+        return err("Custom category not found.", 404)
+    return jsonify({"ok": True})
+
+
+@app.delete("/api/categories/<path:name>")
+def api_delete_category(name):
+    if not db.delete_category(name):
+        return err("Custom category not found.", 404)
+    return jsonify({"deleted": name, "moved_to": "Other"})
+
+
 # ---------------- budgets ----------------
 @app.get("/api/budgets")
 def api_budgets():
@@ -562,7 +639,7 @@ def api_set_budgets():
             v = float(val)
         except (TypeError, ValueError):
             return err(f"Budget for {cat} must be a number.")
-        if cat not in db.CATEGORIES or not math.isfinite(v) or v < 0:
+        if cat not in db.user_categories() or not math.isfinite(v) or v < 0:
             return err(f"Invalid budget entry: {cat}.")
         clean[cat] = v
     db.set_budgets(clean)
@@ -591,7 +668,7 @@ def api_what_if():
         pct = float(request.args.get("pct", 10))
     except ValueError:
         return err("pct must be a number.")
-    if cat not in db.CATEGORIES or not 0 <= pct <= 100:
+    if cat not in db.user_categories() or not 0 <= pct <= 100:
         return err("Pick a category and a percentage between 0 and 100.")
     return jsonify(analytics.what_if(cat, pct))
 

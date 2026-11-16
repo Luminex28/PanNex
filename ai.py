@@ -122,6 +122,9 @@ def _json(text):
 # ---------------- Categorisation ----------------
 def categorize_rules(description: str) -> str:
     d = description.lower()
+    for name in (c for c in db.user_categories() if c not in db.CATEGORIES):  # the user's own category named in the text wins
+        if re.search(rf"\b{re.escape(name.lower())}(?:e?s)?\b", d):
+            return name
     best, best_hits = "Other", 0
     for cat, words in KEYWORDS.items():
         hits = sum(1 for w in words if re.search(rf"\b{re.escape(w)}(?:e?s)?\b", d))
@@ -133,12 +136,12 @@ def categorize_rules(description: str) -> str:
 def categorize(description: str):
     """Return (category, source)."""
     out = _gemini(
-        f'Categorise this expense description into exactly one of: {", ".join(db.CATEGORIES)}.\n'
+        f'Categorise this expense description into exactly one of: {", ".join(db.user_categories())}.\n'
         f'Description: "{description}"\nReply as JSON: {{"category": "<one of the list>"}}',
         json_mode=True,
     )
     data = _json(out)
-    if data and data.get("category") in db.CATEGORIES:
+    if data and data.get("category") in db.user_categories():
         return data["category"], "gemini"
     return categorize_rules(description), "rules"
 
@@ -193,7 +196,7 @@ def _clean_item(data, text, t):
     amt = data.get("amount")
     if not isinstance(amt, (int, float)) or not 0 < amt <= 10_000_000:
         return None
-    cat = data.get("category") if data.get("category") in db.CATEGORIES else categorize_rules(str(data.get("description", text)))
+    cat = data.get("category") if data.get("category") in db.user_categories() else categorize_rules(str(data.get("description", text)))
     d = str(data.get("date") or t.isoformat())
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) or d > t.isoformat():
         d = t.isoformat()
@@ -206,7 +209,7 @@ def parse_expense(text: str):
     out = _gemini(
         f"Today is {t.isoformat()}. Extract one expense from the user's message.\n"
         f'Message: "{text}"\n'
-        f'Categories: {", ".join(db.CATEGORIES)}\n'
+        f'Categories: {", ".join(db.user_categories())}\n'
         'Reply as JSON: {"amount": <number in rupees>, "description": "<short noun phrase>", '
         '"category": "<one of the categories>", "date": "YYYY-MM-DD"}. '
         'If there is no amount, reply {"amount": null}.',
@@ -266,7 +269,7 @@ def parse_expenses(text: str):
     out = _gemini(
         f"Today is {t.isoformat()}. Extract EVERY expense from the user's message (usually one, sometimes several).\n"
         f'Message: "{text}"\n'
-        f'Categories: {", ".join(db.CATEGORIES)}\n'
+        f'Categories: {", ".join(db.user_categories())}\n'
         'Reply as JSON: {"expenses": [{"amount": <number in rupees>, "description": "<short noun phrase>", '
         '"category": "<one of the categories>", "date": "YYYY-MM-DD"}]}. '
         'If there is no amount, reply {"expenses": []}. Quantities such as "2 shirts" are not amounts.',
@@ -451,7 +454,7 @@ def _period_total(period, category=None):
 
 def _find_category(q):
     low = q.lower()
-    for cat in db.CATEGORIES:
+    for cat in db.user_categories():
         if cat.lower().split(" ")[0].rstrip("s") in low:
             return cat
     for cat, words in KEYWORDS.items():
