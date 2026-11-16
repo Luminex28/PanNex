@@ -324,6 +324,13 @@ class FeatureTests(unittest.TestCase):
 
 
 class PostgresAdapterTests(unittest.TestCase):
+    def test_database_url_cleaning(self):
+        url = "postgresql://user:pw@host.example/db?sslmode=require"
+        pasted = f'# Postgres\nDATABASE_URL="{url}"\nDATABASE_URL_POOLED="postgresql://other@pool/db"\n'
+        for raw in (url, f"'{url}'", f"psql '{url}'", pasted, f"  {url}  "):
+            self.assertEqual(db._clean_database_url(raw), url, raw)
+        self.assertEqual(db._clean_database_url(""), "")
+
     """No Postgres server needed: check the SQL translation. Run the whole suite with DATABASE_URL set to test a real one."""
 
     def test_placeholders_and_returning(self):

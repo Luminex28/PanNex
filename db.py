@@ -7,16 +7,20 @@ Dummy data only.
 import contextvars
 import os
 import random
+import re
 import secrets
 import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
-if DATABASE_URL.startswith("psql "):  # Neon's "psql '...'" snippet pasted by mistake
-    DATABASE_URL = DATABASE_URL[5:].strip()
-DATABASE_URL = DATABASE_URL.strip("'\"")
+def _clean_database_url(raw):
+    """Accept the bare URL, or a pasted `.env` snippet / `psql '...'` command, and return the first postgres URL."""
+    m = re.search(r"postgres(?:ql)?://[^\s\"']+", raw or "")
+    return m.group(0) if m else (raw or "").strip()
+
+
+DATABASE_URL = _clean_database_url(os.getenv("DATABASE_URL", ""))
 IS_PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
 if DATABASE_URL and not IS_PG:
     import logging
