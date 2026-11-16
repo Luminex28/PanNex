@@ -28,6 +28,11 @@ def new_client(guest=True):
     return c
 
 
+def newest_user_id():
+    with db.conn() as k:
+        return k.execute("SELECT MAX(id) AS m FROM users").fetchone()["m"]
+
+
 class CategorisationTests(unittest.TestCase):
     CASES = [
         ("Swiggy dinner", "Food & Dining"), ("lunch at canteen", "Food & Dining"),
@@ -114,26 +119,6 @@ class ApiTests(unittest.TestCase):
     def test_insights(self):
         r = self.c.get("/api/insights?refresh=1").get_json()
         self.assertTrue(r["insights"] and r["tips"])
-
-    def test_voice_log_and_query(self):
-        tok = self.c.get("/api/me").get_json()["voice_token"]
-        r = self.c.post(f"/api/voice/log?token={tok}", json={"text": "spent 250 on lunch"}).get_json()
-        self.assertTrue(r["success"])
-        self.assertIn("250 rupees", r["message"])
-        q = self.c.post(f"/api/voice/query?token={tok}", json={"question": "how much did I spend today?"}).get_json()
-        self.assertTrue(q["success"])
-        self.assertNotIn("₹", q["message"])
-        bad = self.c.post(f"/api/voice/log?token={tok}", json={"text": "hello"}).get_json()
-        self.assertFalse(bad["success"])
-
-    def test_voice_token_required(self):
-        anon = new_client(guest=False)
-        self.assertEqual(anon.post("/api/voice/log", json={"text": "50 tea"}).status_code, 401)
-        self.assertEqual(anon.post("/api/voice/log?token=nope", json={"text": "50 tea"}).status_code, 401)
-        tok = self.c.get("/api/me").get_json()["voice_token"]
-        ok2 = anon.post("/api/voice/log", json={"text": "50 tea"}, headers={"X-Voice-Token": tok})
-        self.assertEqual(ok2.status_code, 200)
-
 
 class GeminiPathTests(unittest.TestCase):
     """Mock the HTTP call so the Gemini branch is exercised without a key."""
@@ -227,12 +212,8 @@ class RegressionTests(unittest.TestCase):
         g.assert_not_called()
         self.assertIn("licensed financial advisor", ans)
 
-    def test_plural_keywords_and_spoken_rupees(self):
+    def test_plural_keywords(self):
         self.assertEqual(ai.categorize_rules("2 shirts"), "Shopping")
-        tok = self.c.get("/api/me").json["voice_token"]
-        r = self.c.post(f"/api/voice/query?token={tok}", json={"question": "how much is left in groceries"}).json
-        self.assertNotIn("₹", r["message"])
-        self.assertRegex(r["message"], r"[\d,]+ rupees")
 
     def test_pages_render(self):
         for path in ("/", "/add", "/insights", "/expenses", "/assistant", "/budgets"):
@@ -260,14 +241,10 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(len(ai.parse_rules_multi("bought 2 shirts and 1 bag for 500")), 1)
         self.assertEqual(len(ai.parse_rules_multi("paid 1,200 for electricity bill")), 1)
 
-    def test_quick_add_multi_and_voice_multi(self):
+    def test_quick_add_multi(self):
         r = self.c.post("/api/quick-add", json={"text": "spent 80 on coffee and 200 on lunch yesterday"})
         self.assertEqual((r.status_code, r.json["count"]), (201, 2))
         self.assertEqual({i["date"] for i in r.json["items"]}, {(db.today() - __import__("datetime").timedelta(days=1)).isoformat()})
-        tok = self.c.get("/api/me").json["voice_token"]
-        v = self.c.post(f"/api/voice/log?token={tok}", json={"text": "coffee 80 and lunch 200"}).json
-        self.assertTrue(v["success"])
-        self.assertIn("2 expenses", v["message"])
 
     def test_edit_expense(self):
         eid = self.c.post("/api/expenses", json={"amount": 100, "category": "Other"}).json["id"]
@@ -541,13 +518,14 @@ class AuthTests(unittest.TestCase):
 
     def test_guest_logout_deletes_guest(self):
         c = new_client()
-        tok = c.get("/api/me").get_json()["voice_token"]
+        uid = newest_user_id()
+        self.assertIsNotNone(db.get_user(uid))
         c.post("/api/auth/logout")
-        self.assertIsNone(db.get_user_by_token(tok))
+        self.assertIsNone(db.get_user(uid))
 
     def test_purge_old_guests(self):
         c = new_client()
-        uid = db.get_user_by_token(c.get("/api/me").get_json()["voice_token"])["id"]
+        uid = newest_user_id()
         with db.conn() as k:
             k.execute("UPDATE users SET created_at='2000-01-01 00:00:00' WHERE id=?", (uid,))
         self.assertGreaterEqual(db.purge_old_guests(7), 1)
@@ -563,17 +541,6 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(c.delete("/api/me", json={"password": "correct horse 9"}).status_code, 200)
         self.assertEqual(c.get("/api/me").status_code, 401)
         self.assertIsNone(db.get_user_by_email("bye@example.com"))
-
-    def test_voice_token_scopes_to_owner_and_rotates(self):
-        a, b = self.signup("va@example.com"), self.signup("vb@example.com")
-        tok = a.get("/api/me").get_json()["voice_token"]
-        anon = new_client(guest=False)
-        self.assertTrue(anon.post(f"/api/voice/log?token={tok}", json={"text": "spent 300 on dinner"}).get_json()["success"])
-        self.assertEqual(len(a.get("/api/expenses").get_json()), 1)
-        self.assertEqual(b.get("/api/expenses").get_json(), [])
-        new = a.post("/api/me/voice-token").get_json()["voice_token"]
-        self.assertNotEqual(new, tok)
-        self.assertEqual(anon.post(f"/api/voice/log?token={tok}", json={"text": "spent 5 on tea"}).status_code, 401)
 
     def test_auth_rate_limit(self):
         app_module._hits.clear()

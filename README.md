@@ -1,7 +1,7 @@
 # BudgetBuddy — AI-Powered Personal Finance & Budgeting Assistant
 
 Capstone prototype (Problem Statement 3). Flask + SQLite web app with Gemini (Google AI Studio) for
-categorisation, insights and Q&A, and Bolna.ai webhooks for voice expense logging and queries.
+categorisation, insights and Q&A, and the browser's built-in speech recognition for voice expense logging and questions.
 **Dummy data only. General budgeting help, not investment advice.**
 
 ## Features (maps to the brief)
@@ -12,8 +12,8 @@ categorisation, insights and Q&A, and Bolna.ai webhooks for voice expense loggin
 | Spending pattern analysis | `analytics.summary`, daily chart, month-over-month, projection |
 | Personalised savings recommendations | "AI insights" panel (`/api/insights`) |
 | Budget alerts | 80% warning / over-budget alerts + projected overspend; also spoken by voice agent |
-| Conversational budgeting queries | Chat panel (`/api/chat`) and Bolna `/api/voice/query` |
-| Voice-based logging | Mic button (browser) and Bolna `/api/voice/log` |
+| Conversational budgeting queries | Assistant page (`/api/chat`), by typing or the microphone |
+| Voice-based logging | Mic button on the Add and Assistant pages (browser speech recognition, Chrome/Edge) |
 | Guardrail | Investment / tax / loan questions are politely declined |
 
 If `GEMINI_API_KEY` is missing or a call fails, the app silently falls back to built-in rules and the UI
@@ -22,7 +22,7 @@ labels each answer "Gemini" or "Rule-based". Useful for demos and testing.
 ## More features
 | Feature | Where |
 |---|---|
-| Several expenses in one sentence ("coffee 80 and lunch 200") | `ai.parse_expenses`, Add page, Bolna `/api/voice/log` |
+| Several expenses in one sentence ("coffee 80 and lunch 200") | `ai.parse_expenses`, Add page |
 | Savings goals ("save 10000 by March") | Plan page, Overview, `/api/goals` |
 | Recurring bills (posted once a month) | Plan page, `/api/recurring` |
 | Edit an expense, export CSV | Expenses page, `PUT /api/expenses/<id>`, `/api/export.csv` |
@@ -69,23 +69,9 @@ DATABASE_URL="postgresql://..." python -m unittest discover -s tests -v
 3. Add env vars `GEMINI_API_KEY` and `DATABASE_URL`. `SECRET_KEY` is generated and `COOKIE_SECURE=1` is preset in `render.yaml`.
 4. Open the URL. The free tier sleeps when idle, so open it a few minutes before a demo.
 
-## Connect Bolna.ai
-Each user has a personal webhook token (it also decides whose data the call reads and writes).
-1. Sign in, open **Plan > Voice assistant (Bolna)** and copy the two URLs.
-2. In Bolna, create an agent and paste `suggested_agent_prompt` from `bolna_tools.json`.
-3. Add two custom-function tools (`log_expense`, `ask_budget_question`) using the definitions in `bolna_tools.json`
-   with those URLs. (Field names in Bolna's form may differ slightly; copy the name, description, parameters and URL.)
-4. Test with curl first:
-```bash
-curl -X POST "https://YOUR-APP-URL/api/voice/log?token=YOUR_PERSONAL_TOKEN" \
-  -H "Content-Type: application/json" -d '{"text":"spent 250 on lunch"}'
-```
-Both endpoints reply with `{"success": true, "message": "..."}`; the agent reads `message` aloud.
-"New token" on the Plan page invalidates the old URLs. For local testing without deploying, expose port 5000 with ngrok or a Cloudflare tunnel.
-
 ## Layout
 ```
-app.py        routes, page views + Bolna webhooks     ai.py         Gemini + rule-based fallback
+app.py        routes and page views     ai.py         Gemini + rule-based fallback
 analytics.py  totals, alerts, projections             db.py         SQLite + dummy-data seeding
 templates/    base.html + one page per task: home, add (tap-to-add keypad), insights, expenses, assistant, budgets
 static/       style.css (Apple-style design system), common.js, one JS file per page

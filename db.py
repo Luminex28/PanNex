@@ -195,6 +195,7 @@ def _rows(cur):
 
 
 def _schema(pg):
+    # users.voice_token is no longer used (the voice webhooks were dropped) but stays to avoid a migration
     _ID = "SERIAL PRIMARY KEY" if pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
     _NUM = "DOUBLE PRECISION"
     return f"""
@@ -295,23 +296,9 @@ def get_user_by_email(email):
         return _user_row(c.execute("SELECT * FROM users WHERE email=?", (email,)))
 
 
-def get_user_by_token(token):
-    if not token:
-        return None
-    with conn() as c:
-        return _user_row(c.execute("SELECT * FROM users WHERE voice_token=?", (token,)))
-
-
 def upgrade_guest(user_id, email, password_hash):
     with conn() as c:
         c.execute("UPDATE users SET email=?, password_hash=?, is_guest=0 WHERE id=? AND is_guest=1", (email, password_hash, user_id))
-
-
-def regenerate_token(user_id):
-    token = _new_token()
-    with conn() as c:
-        c.execute("UPDATE users SET voice_token=? WHERE id=?", (token, user_id))
-    return token
 
 
 # ---------------- password reset ----------------

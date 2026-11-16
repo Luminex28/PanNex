@@ -22,12 +22,10 @@ $("#rows").addEventListener("click", (e) => {
 });
 $("#rows").addEventListener("change", (e) => { if (e.target.matches("input")) { const v = Math.max(0, Number(e.target.value) || 0); e.target.value = v; save(e.target.closest(".stepper").dataset.c, v); } });
 
-// ---------- account + voice ----------
+// ---------- account ----------
 let me = null;
-function voiceUrls() { const o = location.origin + "/api/voice/"; return [`${o}log?token=${me.voice_token}`, `${o}query?token=${me.voice_token}`]; }
 async function loadMe() {
   me = await api("/api/me");
-  const [log, query] = voiceUrls(); $("#url-log").textContent = log; $("#url-query").textContent = query;
   const row = (t, s, id, cls = "") => `<button class="li ${cls}" id="${id}" style="width:100%;text-align:left"><span class="txt"><span class="t">${t}</span>${s ? `<span class="s">${s}</span>` : ""}</span></button>`;
   $("#acct").innerHTML = (me.is_guest
     ? `<div class="li"><span class="txt"><span class="t">Demo account</span><span class="s">Sample data. Create an account to keep your changes.</span></span></div>`
@@ -50,12 +48,6 @@ $("#acct").addEventListener("click", async (e) => {
     }
   } catch (err) { toast(err.message, { kind: "bad" }); }
 });
-$("#copy-log").onclick = () => navigator.clipboard?.writeText(voiceUrls()[0]).then(() => toast("Copied", { ms: 1200 }));
-$("#copy-query").onclick = () => navigator.clipboard?.writeText(voiceUrls()[1]).then(() => toast("Copied", { ms: 1200 }));
-$("#new-token").onclick = async () => {
-  if (!confirm("Create a new token? Your Bolna tools will stop working until you paste the new URLs.")) return;
-  await api("/api/me/voice-token", { method: "POST" }); loadMe(); toast("New token created");
-};
 loadMe();
 api("/api/budgets").then((b) => { budgets = b; draw(); });
 

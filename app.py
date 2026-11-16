@@ -75,10 +75,10 @@ def _limiter(env_name, default):
     return deco
 
 
-rate_limited = _limiter("RATE_LIMIT_PER_MIN", 40)   # AI and webhook endpoints
+rate_limited = _limiter("RATE_LIMIT_PER_MIN", 40)   # AI endpoints
 auth_limited = _limiter("AUTH_RATE_LIMIT_PER_MIN", 10)  # sign-in / sign-up / guest creation
 
-_PUBLIC_PREFIXES = ("/static/", "/api/auth/", "/api/voice/")
+_PUBLIC_PREFIXES = ("/static/", "/api/auth/")
 _PUBLIC_PATHS = {"/login", "/reset", "/api/health", "/sw.js", "/manifest.webmanifest"}
 
 
@@ -87,7 +87,7 @@ def _gate():
     """CSRF header for API writes, sign-in requirement, and per-request current user."""
     path = request.path
     db.begin_request()
-    if request.method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/") and not path.startswith("/api/voice/"):
+    if request.method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/"):
         if request.headers.get("X-BB") != "1":  # cross-site forms cannot set custom headers
             return err("Missing request header.", 403)
     g.user = None
@@ -337,12 +337,7 @@ def api_logout():
 
 @app.get("/api/me")
 def api_me():
-    return jsonify({**_public_user(g.user), "voice_token": g.user["voice_token"]})
-
-
-@app.post("/api/me/voice-token")
-def api_new_voice_token():
-    return jsonify({"voice_token": db.regenerate_token(g.user["id"])})
+    return jsonify(_public_user(g.user))
 
 
 @app.delete("/api/me")
@@ -618,67 +613,6 @@ def api_reset():
         return err("Only demo accounts can reload sample data.", 403)
     db.reset_demo()
     return jsonify({"ok": True})
-
-
-# ---------------- Bolna.ai voice webhooks ----------------
-# Bolna's voice agent calls these as custom function tools. Responses include a short,
-# speakable "message" the agent reads back to the caller.
-def _voice_authorized():
-    """Each user has their own webhook token (shown on the Plan page); it also selects whose data is used."""
-    token = request.headers.get("X-Voice-Token") or request.args.get("token")
-    u = db.get_user_by_token(token)
-    if not u:
-        return False
-    g.user = u
-    db.set_user(u["id"])
-    return True
-
-
-def _speak_amount(x):
-    return f"{round(x):,} rupees"
-
-
-@app.post("/api/voice/log")
-@rate_limited
-def voice_log():
-    if not _voice_authorized():
-        return err("Unauthorized.", 401)
-    d = request.get_json(silent=True) or {}
-    text = str(d.get("text") or d.get("expense") or "").strip()
-    if not text and d.get("amount"):  # structured params: amount + description
-        text = f"{d.get('amount')} on {d.get('description', 'expense')}"
-    items, engine = ai.parse_expenses(text) if text else ([], None)
-    if not items:
-        return jsonify({"success": False,
-                        "message": "Sorry, I didn't catch the amount. Please say something like: spent 250 on lunch."})
-    results = [_log_result(i["amount"], i["description"], i["category"], i["date"], "voice") for i in items]
-    if len(results) == 1:
-        res = results[0]
-        st = res["category_status"] or {}
-        msg = f"Done. Logged {_speak_amount(res['amount'])} for {res['description']} under {res['category']}."
-        if st.get("pct") is not None:
-            msg += f" You've used {st['pct']} percent of your {res['category']} budget this month."
-        if res["alert"]:
-            msg += " Careful, you're " + ("over" if st["status"] == "over" else "close to") + " the limit."
-        return jsonify({"success": True, "message": msg, "expense": res, "expenses": results, "engine": engine})
-    parts = ", ".join(f"{_speak_amount(r['amount'])} for {r['description']}" for r in results)
-    msg = f"Done. Logged {len(results)} expenses: {parts}."
-    warn = [r["category"] for r in results if r["alert"]]
-    if warn:
-        msg += f" Careful, {' and '.join(sorted(set(warn)))} is near or over its limit."
-    return jsonify({"success": True, "message": msg, "expense": results[0], "expenses": results, "engine": engine})
-
-
-@app.post("/api/voice/query")
-@rate_limited
-def voice_query():
-    if not _voice_authorized():
-        return err("Unauthorized.", 401)
-    q = str((request.get_json(silent=True) or {}).get("question", "")).strip()
-    if not q:
-        return jsonify({"success": False, "message": "What would you like to know about your spending?"})
-    answer, engine = ai.chat(q[:500])
-    return jsonify({"success": True, "message": re.sub(r"₹\s*([\d,.]+)", r"\1 rupees", answer), "engine": engine})
 
 
 if __name__ == "__main__":
