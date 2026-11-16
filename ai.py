@@ -357,7 +357,7 @@ def weekly_rules(w):
     ch = w["change_vs_last_week_pct"]
     cmp_ = "" if ch is None else f", {'up' if ch > 0 else 'down'} {abs(ch)}% on the same days last week"
     big = w["biggest"]
-    return (f"This week you've spent ₹{w['week_total']:,} across {w['txn_count']} expenses{cmp_}. "
+    return (f"This week you've spent ₹{w['week_total']:,} across {w['txn_count']} expense{'' if w['txn_count'] == 1 else 's'}{cmp_}. "
             f"{w['top_category']} led at ₹{w['top_amount']:,}; your biggest single expense was {big['description']} (₹{round(big['amount']):,}).")
 
 

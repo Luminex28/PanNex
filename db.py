@@ -13,8 +13,14 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-DATABASE_URL = os.getenv("DATABASE_URL", "")
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+if DATABASE_URL.startswith("psql "):  # Neon's "psql '...'" snippet pasted by mistake
+    DATABASE_URL = DATABASE_URL[5:].strip()
+DATABASE_URL = DATABASE_URL.strip("'\"")
 IS_PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+if DATABASE_URL and not IS_PG:
+    import logging
+    logging.getLogger("db").error("DATABASE_URL is set but does not start with postgresql://, so SQLite is being used.")
 DB_PATH = os.getenv("DB_PATH", os.path.join(os.path.dirname(__file__), "data", "finance.db"))
 TZ = ZoneInfo(os.getenv("APP_TZ", "Asia/Kolkata"))
 
