@@ -370,7 +370,7 @@ def manifest():
 
 @app.get("/api/health")
 def health():
-    return jsonify({"ok": True, "gemini": ai.gemini_enabled(), "model": ai.GEMINI_MODEL})
+    return jsonify({"ok": True, "gemini": ai.gemini_enabled(), "model": ai.GEMINI_MODEL, "database": "postgresql" if db.IS_PG else "sqlite"})
 
 
 # ---------------- expenses ----------------

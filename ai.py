@@ -79,7 +79,7 @@ def _retry_seconds(resp):
     return 60.0
 
 
-def _gemini(prompt, system=SYSTEM_PROMPT, json_mode=False, timeout=15):
+def _gemini(prompt, system=SYSTEM_PROMPT, json_mode=False, timeout=8):
     global _blocked_until
     key = os.getenv("GEMINI_API_KEY")
     if not key or time.monotonic() < _blocked_until:
