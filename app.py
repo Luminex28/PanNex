@@ -86,6 +86,7 @@ _PUBLIC_PATHS = {"/login", "/reset", "/api/health", "/sw.js", "/manifest.webmani
 def _gate():
     """CSRF header for API writes, sign-in requirement, and per-request current user."""
     path = request.path
+    db.begin_request()
     if request.method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/") and not path.startswith("/api/voice/"):
         if request.headers.get("X-BB") != "1":  # cross-site forms cannot set custom headers
             return err("Missing request header.", 403)
@@ -111,6 +112,7 @@ def _gate():
 @app.teardown_request
 def _forget_user(_exc):
     db.clear_user()
+    db.end_request()
 
 
 def _clean_expense(d, base=None):

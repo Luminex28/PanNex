@@ -323,6 +323,17 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(codes, [200, 200, 200, 429, 429])
 
 
+class ConnectionReuseTests(unittest.TestCase):
+    def test_one_connection_per_request(self):
+        c = new_client()
+        real = db._open_raw
+        opened = []
+        with mock.patch.object(db, "_open_raw", side_effect=lambda: opened.append(1) or real()):
+            self.assertEqual(c.get("/api/summary").status_code, 200)
+            self.assertEqual(c.post("/api/expenses", json={"amount": 5, "category": "Other"}).status_code, 201)
+        self.assertEqual(len(opened), 2)  # one per request, however many queries each ran
+
+
 class PostgresAdapterTests(unittest.TestCase):
     def test_database_url_cleaning(self):
         url = "postgresql://user:pw@host.example/db?sslmode=require"

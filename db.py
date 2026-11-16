@@ -84,8 +84,12 @@ class _Conn:
         return self.raw.execute(sql, tuple(args)).lastrowid
 
     def many(self, sql, rows):
-        for r in rows:
-            self.execute(sql, r)
+        rows = [tuple(r) for r in rows]
+        if IS_PG:  # psycopg 3 pipelines executemany: one round trip instead of one per row
+            with self.raw.cursor() as cur:
+                cur.executemany(sql.replace("?", "%s"), rows)
+        else:
+            self.raw.executemany(sql, rows)
 
     def script(self, ddl):
         for stmt in (s.strip() for s in ddl.split(";")):
@@ -93,18 +97,56 @@ class _Conn:
                 self.raw.execute(stmt)
 
 
-@contextmanager
-def conn():
-    """Open a connection, commit on success, always close."""
+def _open_raw():
     if IS_PG:
         import psycopg
         from psycopg.rows import dict_row
-        raw = psycopg.connect(DATABASE_URL, row_factory=dict_row)
-    else:
-        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-        raw = sqlite3.connect(DB_PATH)
-        raw.row_factory = sqlite3.Row
-        raw.execute("PRAGMA foreign_keys = ON")
+        return psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=15)
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    raw = sqlite3.connect(DB_PATH)
+    raw.row_factory = sqlite3.Row
+    raw.execute("PRAGMA foreign_keys = ON")
+    return raw
+
+
+# One web request = one database connection. Opening a connection to a hosted database costs hundreds of
+# milliseconds (TLS and login), so every query of a request shares it instead of opening its own.
+_request = contextvars.ContextVar("bb_request_conn", default=None)
+
+
+def begin_request():
+    _request.set({"raw": None})
+
+
+def end_request():
+    holder = _request.get()
+    _request.set(None)
+    if holder and holder["raw"] is not None:
+        try:
+            holder["raw"].close()
+        except Exception:
+            pass
+
+
+@contextmanager
+def conn():
+    """Yield a connection; commit on success, roll back on error. Reused within a web request, otherwise opened and closed here."""
+    holder = _request.get()
+    if holder is not None:
+        if holder["raw"] is None:
+            holder["raw"] = _open_raw()
+        raw = holder["raw"]
+        try:
+            yield _Conn(raw)
+            raw.commit()
+        except Exception:
+            try:
+                raw.rollback()
+            except Exception:
+                holder["raw"] = None  # connection is unusable: open a fresh one next time
+            raise
+        return
+    raw = _open_raw()
     try:
         yield _Conn(raw)
         raw.commit()
