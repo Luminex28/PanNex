@@ -10,6 +10,8 @@ import random
 import re
 import secrets
 import sqlite3
+import threading
+import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -114,6 +116,32 @@ def _open_raw():
 _request = contextvars.ContextVar("bb_request_conn", default=None)
 
 
+_tls = threading.local()   # PostgreSQL only: each server thread keeps its connection between requests
+
+
+def _pg_shared():
+    """A long-lived connection for this thread. Reconnecting costs ~2 s to a remote database, so it is kept
+    open, and checked with a cheap ping when it has been idle (the host may have closed it)."""
+    raw, last = getattr(_tls, "raw", None), getattr(_tls, "last", 0.0)
+    if raw is not None:
+        try:
+            if raw.closed:
+                raise RuntimeError("closed")
+            if time.monotonic() - last > 20:
+                raw.execute("SELECT 1")
+                raw.rollback()
+        except Exception:
+            try:
+                raw.close()
+            except Exception:
+                pass
+            raw = None
+    if raw is None:
+        raw = _tls.raw = _open_raw()
+    _tls.last = time.monotonic()
+    return raw
+
+
 def begin_request():
     _request.set({"raw": None})
 
@@ -123,9 +151,13 @@ def end_request():
     _request.set(None)
     if holder and holder["raw"] is not None:
         try:
-            holder["raw"].close()
+            if IS_PG:
+                holder["raw"].rollback()      # leave the shared connection clean; keep it open
+                _tls.last = time.monotonic()
+            else:
+                holder["raw"].close()
         except Exception:
-            pass
+            _tls.raw = None
 
 
 @contextmanager
@@ -134,7 +166,7 @@ def conn():
     holder = _request.get()
     if holder is not None:
         if holder["raw"] is None:
-            holder["raw"] = _open_raw()
+            holder["raw"] = _pg_shared() if IS_PG else _open_raw()
         raw = holder["raw"]
         try:
             yield _Conn(raw)
@@ -144,6 +176,7 @@ def conn():
                 raw.rollback()
             except Exception:
                 holder["raw"] = None  # connection is unusable: open a fresh one next time
+                _tls.raw = None
             raise
         return
     raw = _open_raw()

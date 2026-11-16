@@ -334,6 +334,29 @@ class ConnectionReuseTests(unittest.TestCase):
         self.assertEqual(len(opened), 2)  # one per request, however many queries each ran
 
 
+class PersistentConnectionTests(unittest.TestCase):
+    def test_pg_connection_is_kept_and_replaced_when_closed(self):
+        class Fake:
+            closed = False
+            def execute(self, *a): return self
+            def rollback(self): pass
+            def close(self): self.closed = True
+        made = []
+        def opener():
+            made.append(Fake()); return made[-1]
+        db._tls.raw = None
+        with mock.patch.object(db, "_open_raw", side_effect=opener):
+            first = db._pg_shared()
+            self.assertIs(db._pg_shared(), first)          # reused
+            self.assertEqual(len(made), 1)
+            first.closed = True                              # server dropped it
+            second = db._pg_shared()
+            self.assertIsNot(second, first)
+            db._tls.last = 0.0                               # idle too long: pinged, still fine
+            self.assertIs(db._pg_shared(), second)
+        db._tls.raw = None
+
+
 class PostgresAdapterTests(unittest.TestCase):
     def test_database_url_cleaning(self):
         url = "postgresql://user:pw@host.example/db?sslmode=require"

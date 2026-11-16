@@ -99,7 +99,7 @@ def _gate():
             session.clear()
     if g.user:
         db.set_user(g.user["id"])
-        if request.method == "GET" and (path in ("/", "/expenses") or path.startswith("/api/")):
+        if request.method == "GET" and path in ("/", "/expenses", "/api/summary"):  # one query: only where bills matter
             db.apply_recurring()
         return None
     if path in _PUBLIC_PATHS or path.startswith(_PUBLIC_PREFIXES):
