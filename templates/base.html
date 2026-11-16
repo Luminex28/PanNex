@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>{{ title }} · BudgetBuddy</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}">
+<meta name="apple-mobile-web-app-title" content="BudgetBuddy">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20V12M12 20V5M19 20v-9"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5z"/></symbol>
+</svg>
+
+{% if tabs %}<nav class="tabbar" aria-label="Main">
+  {% for key, href, label, icon in tabs %}
+  <a class="tab {{ 'add' if key == 'add' }}" href="{{ href }}" {% if key == page %}aria-current="page"{% endif %}>
+    {% if key == 'add' %}<span class="plus"><svg><use href="#{{ icon }}"/></svg></span>{% else %}<svg><use href="#{{ icon }}"/></svg>{% endif %}
+    <span>{{ label }}</span>
+  </a>
+  {% endfor %}
+</nav>{% endif %}
+
+<main>{% block content %}{% endblock %}</main>
+
+<div id="toast" role="status" aria-live="polite"><span class="dot">✓</span><span class="msg"></span><button class="link-btn" hidden></button></div>
+
+<script>window.CATEGORIES = {{ categories|tojson }}; window.AI_LIVE = {{ ai_live|tojson }};</script>
+<script src="{{ url_for('static', filename='common.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

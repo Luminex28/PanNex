@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="head">
+  <a href="/" aria-label="Back to overview" style="font-size:28px;line-height:1;padding-right:4px">‹</a>
+  <div class="titles"><h1 class="large-title">Plan</h1><p class="subtitle" id="total"></p></div>
+</header>
+<div class="stack">
+  <section><div class="section-title">Monthly limit per category</div><div class="list" id="rows"></div>
+    <p class="muted small" style="padding:8px 16px">Changes save automatically. You'll get an alert at 80% of a limit.</p></section>
+  <section><div class="section-title">Savings goals</div>
+    <div class="list" id="goals"></div>
+    <form class="card card-tight" id="goal-form" style="margin-top:12px" autocomplete="off">
+      <div class="formrow">
+        <input class="field full" name="name" maxlength="60" placeholder="Goal name, e.g. New laptop" required aria-label="Goal name">
+        <input class="field" name="target" type="number" inputmode="numeric" min="1" placeholder="Target ₹" required aria-label="Target amount">
+        <input class="field" name="deadline" type="date" aria-label="Target date (optional)">
+        <button class="btn primary full">Add goal</button>
+      </div>
+      <p class="muted small" style="margin-top:8px">Tip: on the Add page you can also type “save 10000 by March”.</p>
+    </form></section>
+
+  <section><div class="section-title">Recurring bills</div>
+    <div class="list" id="recurring"></div>
+    <form class="card card-tight" id="rec-form" style="margin-top:12px" autocomplete="off">
+      <div class="formrow">
+        <input class="field full" name="description" maxlength="60" placeholder="Name, e.g. Rent or Netflix" required aria-label="Bill name">
+        <input class="field" name="amount" type="number" inputmode="decimal" min="1" placeholder="Amount ₹" required aria-label="Amount">
+        <input class="field" name="day" type="number" inputmode="numeric" min="1" max="31" placeholder="Day of month" required aria-label="Day of month">
+        <select class="field full" name="category" aria-label="Category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select>
+        <button class="btn primary full">Add recurring bill</button>
+      </div>
+      <p class="muted small" style="margin-top:8px">Posted automatically once a month. If the day has passed this month it starts next month.</p>
+    </form></section>
+
+  <section><div class="section-title">Voice assistant (Bolna)</div>
+    <div class="card card-tight" id="voice" style="display:grid;gap:10px">
+      <p class="muted small">Give these URLs to your Bolna agent's tools. The token identifies your account, so keep it private.</p>
+      <div><div class="muted small">Log expense</div><div class="token" id="url-log">…</div></div>
+      <div><div class="muted small">Ask question</div><div class="token" id="url-query">…</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn small" id="copy-log">Copy log URL</button><button class="btn small" id="copy-query">Copy query URL</button>
+        <button class="btn small danger" id="new-token">New token</button></div>
+    </div></section>
+
+  <section><div class="section-title">Account</div><div class="list" id="acct"></div></section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='budgets.js') }}"></script>{% endblock %}

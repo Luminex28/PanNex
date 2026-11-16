@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block bodyclass %}chatpage{% endblock %}
+{% block content %}
+<header class="head">
+  <div class="titles"><h1 class="large-title">Assistant</h1>
+    <p class="subtitle">Ask about your spending and budgets.</p></div>
+  <span class="pill {{ 'live' if ai_live else '' }}">{{ 'Gemini on' if ai_live else 'Rules mode' }}</span>
+</header>
+<div class="chat" id="log" aria-live="polite">
+  <div class="bubble bot">Hi! Ask me things like “how much did I spend this week?” or “how much is left in Food?”.</div>
+</div>
+<div class="chips" id="chips">
+  <button class="chip">How much did I spend this week?</button>
+  <button class="chip">Which category is highest?</button>
+  <button class="chip">How much is left in Food?</button>
+  <button class="chip">How can I save more?</button>
+  <button class="chip">What if I cut Food by 15%?</button>
+</div>
+<form class="composer" id="form" autocomplete="off">
+  <input class="field" id="q" maxlength="300" placeholder="Ask a budgeting question" aria-label="Question">
+  <button type="button" class="round ghost" id="mic" aria-label="Speak">🎤</button>
+  <button class="round" aria-label="Send">↑</button>
+</form>
+<p class="foot">General budgeting help only. For investments, tax or loans, talk to a licensed adviser.</p>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='assistant.js') }}"></script>{% endblock %}

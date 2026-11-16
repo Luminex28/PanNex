@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block bodyclass %}wide{% endblock %}
+{% block content %}
+<header class="head">
+  <div class="titles"><h1 class="large-title">Insights</h1><p class="subtitle" id="sub"></p></div>
+  <div class="month-nav" id="mn"></div>
+</header>
+<div class="stack">
+  <section class="card empty-state" id="empty-ins" hidden>
+    <div class="big-emoji" aria-hidden="true">📊</div>
+    <h2>Nothing to chart yet</h2>
+    <p class="muted" id="empty-ins-text">Add a few expenses and your spending patterns will appear here.</p>
+    <a class="btn primary" href="/add">Add an expense</a>
+  </section>
+  <div class="row2" id="charts">
+    <section class="card" aria-label="Spending by category">
+      <div class="section-title" style="padding-left:0">By category</div>
+      <div class="donut-wrap"><div class="donut" id="donut"></div><div class="legend" id="legend"></div></div>
+    </section>
+    <section class="card" aria-label="Daily spending">
+      <div class="section-title" style="padding-left:0">Daily spending</div>
+      <div class="bar-readout" id="readout">Tap a bar for the day's total</div>
+      <div class="bars" id="bars"></div>
+    </section>
+  </div>
+  <section class="card" id="trend-card" aria-label="Month comparison">
+    <div class="section-title" style="padding-left:0">Compared with last month</div>
+    <div id="trend"></div>
+  </section>
+  <section class="card" id="whatif-card" aria-label="What if">
+    <div class="section-title" style="padding-left:0">What if…</div>
+    <div class="formrow"><select class="field" id="wi-cat" aria-label="Category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select>
+      <div style="display:grid;gap:2px"><label for="wi-pct" class="muted small">Cut spending by <b id="wi-val">10</b>%</label>
+      <input id="wi-pct" class="slider" type="range" min="0" max="50" step="5" value="10"></div></div>
+    <div class="whatif-out" id="wi-out"></div>
+  </section>
+  <section class="card insights" id="ai-card">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+      <b style="flex:1;font-size:19px">AI insights</b><span class="pill" id="engine"></span>
+      <button class="btn small" id="refresh">Refresh</button>
+    </div>
+    <div id="insights"><p class="muted">Analysing your spending…</p></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='insights.js') }}"></script>{% endblock %}

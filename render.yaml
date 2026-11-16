@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: budgetbuddy
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL        # PostgreSQL connection string (e.g. from Neon or Supabase free tier)
+        sync: false
+      - key: SECRET_KEY          # signs login cookies; Render generates one
+        generateValue: true
+      - key: SMTP_HOST           # optional: needed only for password-reset emails
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: APP_TZ
+        value: Asia/Kolkata

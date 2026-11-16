@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="head">
+  <div class="titles"><h1 class="large-title">Expenses</h1><p class="subtitle" id="sub"></p></div>
+  <a class="link-btn" id="export" href="/api/export.csv" download>Export</a>
+  <button class="link-btn" id="edit" style="margin-left:14px">Edit</button>
+</header>
+<div class="stack" id="root">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+    <div class="month-nav" id="mn"></div>
+    <input class="field" id="q" type="search" placeholder="Search" aria-label="Search expenses" style="max-width:240px">
+  </div>
+  <div class="chips" id="chips" role="group" aria-label="Filter by category"></div>
+  <div id="list"></div>
+</div>
+<dialog class="sheet" id="sheet"><form method="dialog" id="sheet-form">
+  <h2>Edit expense</h2>
+  <label>Amount (₹)<input class="field" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required></label>
+  <label>Category<select class="field" name="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></label>
+  <label>Note<input class="field" name="description" maxlength="120" required></label>
+  <label>Date<input class="field" name="date" type="date" required></label>
+  <div class="actions">
+    <button class="btn" value="cancel" formnovalidate>Cancel</button>
+    <button class="btn primary" value="save">Save</button>
+    <button class="btn danger wide" value="delete" formnovalidate>Delete expense</button>
+  </div>
+</form></dialog>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='expenses.js') }}"></script>{% endblock %}

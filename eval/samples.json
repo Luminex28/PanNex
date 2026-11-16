@@ -1,0 +1,330 @@
+{
+ "categorisation": [
+  {
+   "text": "Swiggy order biryani",
+   "label": "Food & Dining"
+  },
+  {
+   "text": "lunch with team",
+   "label": "Food & Dining"
+  },
+  {
+   "text": "evening chai and samosa",
+   "label": "Food & Dining"
+  },
+  {
+   "text": "Starbucks coffee",
+   "label": "Food & Dining"
+  },
+  {
+   "text": "birthday cake from bakery",
+   "label": "Food & Dining"
+  },
+  {
+   "text": "dominos pizza",
+   "label": "Food & Dining"
+  },
+  {
+   "text": "dinner at restaurant",
+   "label": "Food & Dining"
+  },
+  {
+   "text": "breakfast idli",
+   "label": "Food & Dining"
+  },
+  {
+   "text": "weekly vegetables",
+   "label": "Groceries"
+  },
+  {
+   "text": "BigBasket order",
+   "label": "Groceries"
+  },
+  {
+   "text": "milk and bread",
+   "label": "Groceries"
+  },
+  {
+   "text": "Dmart monthly stock",
+   "label": "Groceries"
+  },
+  {
+   "text": "fruits from market",
+   "label": "Groceries"
+  },
+  {
+   "text": "Uber to airport",
+   "label": "Transport"
+  },
+  {
+   "text": "metro recharge",
+   "label": "Transport"
+  },
+  {
+   "text": "petrol for bike",
+   "label": "Transport"
+  },
+  {
+   "text": "auto fare",
+   "label": "Transport"
+  },
+  {
+   "text": "Ola cab",
+   "label": "Transport"
+  },
+  {
+   "text": "train ticket to Pune",
+   "label": "Transport"
+  },
+  {
+   "text": "parking charges",
+   "label": "Transport"
+  },
+  {
+   "text": "Amazon headphones",
+   "label": "Shopping"
+  },
+  {
+   "text": "new jeans",
+   "label": "Shopping"
+  },
+  {
+   "text": "Myntra sale shirt",
+   "label": "Shopping"
+  },
+  {
+   "text": "shoes from Flipkart",
+   "label": "Shopping"
+  },
+  {
+   "text": "phone cover",
+   "label": "Shopping"
+  },
+  {
+   "text": "electricity bill",
+   "label": "Bills & Utilities"
+  },
+  {
+   "text": "jio recharge",
+   "label": "Bills & Utilities"
+  },
+  {
+   "text": "wifi payment",
+   "label": "Bills & Utilities"
+  },
+  {
+   "text": "house rent",
+   "label": "Bills & Utilities"
+  },
+  {
+   "text": "gas cylinder",
+   "label": "Bills & Utilities"
+  },
+  {
+   "text": "water bill",
+   "label": "Bills & Utilities"
+  },
+  {
+   "text": "Netflix",
+   "label": "Entertainment"
+  },
+  {
+   "text": "movie tickets",
+   "label": "Entertainment"
+  },
+  {
+   "text": "Spotify premium",
+   "label": "Entertainment"
+  },
+  {
+   "text": "gaming subscription",
+   "label": "Entertainment"
+  },
+  {
+   "text": "concert pass",
+   "label": "Entertainment"
+  },
+  {
+   "text": "Udemy python course",
+   "label": "Education"
+  },
+  {
+   "text": "exam fees",
+   "label": "Education"
+  },
+  {
+   "text": "textbooks",
+   "label": "Education"
+  },
+  {
+   "text": "notebooks and pens",
+   "label": "Education"
+  },
+  {
+   "text": "coaching class",
+   "label": "Education"
+  },
+  {
+   "text": "pharmacy medicines",
+   "label": "Health"
+  },
+  {
+   "text": "doctor consultation",
+   "label": "Health"
+  },
+  {
+   "text": "gym membership",
+   "label": "Health"
+  },
+  {
+   "text": "dentist visit",
+   "label": "Health"
+  },
+  {
+   "text": "vitamins",
+   "label": "Health"
+  },
+  {
+   "text": "gift for friend",
+   "label": "Other"
+  },
+  {
+   "text": "donation to temple",
+   "label": "Other"
+  },
+  {
+   "text": "haircut",
+   "label": "Other"
+  },
+  {
+   "text": "laundry",
+   "label": "Other"
+  },
+  {
+   "text": "courier charges",
+   "label": "Other"
+  }
+ ],
+ "parsing": [
+  {
+   "text": "spent 250 on lunch",
+   "amount": 250
+  },
+  {
+   "text": "paid ₹1,200 for electricity bill",
+   "amount": 1200
+  },
+  {
+   "text": "uber 180 yesterday",
+   "amount": 180
+  },
+  {
+   "text": "12.5k on rent",
+   "amount": 12500
+  },
+  {
+   "text": "bought 2 shirts for 500",
+   "amount": 500
+  },
+  {
+   "text": "rs 99 netflix",
+   "amount": 99
+  },
+  {
+   "text": "coffee 80",
+   "amount": 80
+  },
+  {
+   "text": "₹45 auto",
+   "amount": 45
+  },
+  {
+   "text": "1,50,000 for laptop",
+   "amount": 150000
+  },
+  {
+   "text": "paid 300 rupees for dinner",
+   "amount": 300
+  },
+  {
+   "text": "lunch was 220 today",
+   "amount": 220
+  },
+  {
+   "text": "spent 75.50 on snacks",
+   "amount": 75.5
+  },
+  {
+   "text": "gym 1500",
+   "amount": 1500
+  },
+  {
+   "text": "recharge for 299",
+   "amount": 299
+  },
+  {
+   "text": "bought 3 notebooks for 150",
+   "amount": 150
+  },
+  {
+   "text": "2k for groceries",
+   "amount": 2000
+  },
+  {
+   "text": "dinner 640 yesterday",
+   "amount": 640
+  },
+  {
+   "text": "INR 5000 for shoes",
+   "amount": 5000
+  },
+  {
+   "text": "cab 320 rs",
+   "amount": 320
+  },
+  {
+   "text": "gave 500 as gift",
+   "amount": 500
+  },
+  {
+   "text": "pizza 450 and coke 60",
+   "amount": null
+  },
+  {
+   "text": "movie tickets 700",
+   "amount": 700
+  },
+  {
+   "text": "paid 1800 wifi bill",
+   "amount": 1800
+  },
+  {
+   "text": "spent 90 on chai",
+   "amount": 90
+  },
+  {
+   "text": "bought a book for 399",
+   "amount": 399
+  },
+  {
+   "text": "doctor 600",
+   "amount": 600
+  },
+  {
+   "text": "petrol 1000",
+   "amount": 1000
+  },
+  {
+   "text": "tea 20",
+   "amount": 20
+  },
+  {
+   "text": "monthly kirana 1350",
+   "amount": 1350
+  },
+  {
+   "text": "paid rs. 2,499 for headphones",
+   "amount": 2499
+  }
+ ]
+}

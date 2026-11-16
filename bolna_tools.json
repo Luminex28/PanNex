@@ -1,0 +1,32 @@
+{
+  "_note": "Reference definitions for the two Bolna custom-function tools. Replace YOUR-APP-URL and use your personal token: sign in, open Plan > Voice assistant, and copy your URLs. Field names in Bolna's dashboard may differ slightly; copy the name, description, parameters and URL into its tool form.",
+  "tools": [
+    {
+      "name": "log_expense",
+      "description": "Log an expense the caller just mentioned, e.g. 'spent 250 on lunch'. Pass the caller's words as text. The caller may mention several expenses in one sentence, e.g. 'coffee 80 and lunch 200'.",
+      "method": "POST",
+      "url": "https://YOUR-APP-URL/api/voice/log?token=YOUR_PERSONAL_TOKEN",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": {"type": "string", "description": "What the caller said about the expense, including amount and what it was for."}
+        },
+        "required": ["text"]
+      }
+    },
+    {
+      "name": "ask_budget_question",
+      "description": "Answer a question about the caller's spending or budget, e.g. 'how much did I spend this week?' or 'how much is left in food?'.",
+      "method": "POST",
+      "url": "https://YOUR-APP-URL/api/voice/query?token=YOUR_PERSONAL_TOKEN",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {"type": "string", "description": "The caller's question about their budget or spending."}
+        },
+        "required": ["question"]
+      }
+    }
+  ],
+  "suggested_agent_prompt": "You are BudgetBuddy, a friendly voice assistant for personal budgeting. When the caller mentions spending money, call log_expense with their words. When they ask about spending or budgets, call ask_budget_question. Read the returned message back naturally in one or two sentences. You only help with everyday budgeting; politely decline investment, tax or loan advice."
+}

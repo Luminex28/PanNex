@@ -1,0 +1,683 @@
+"""AI-Powered Personal Finance & Budgeting Assistant — Flask app."""
+import csv
+import functools
+import hashlib
+import hmac
+import io
+import logging
+import math
+import os
+import re
+import secrets
+import time
+from datetime import date, datetime, timedelta, timezone
+
+from flask import Flask, Response, g, jsonify, redirect, render_template, request, session
+from werkzeug.security import check_password_hash, generate_password_hash
+
+import ai
+import analytics
+import db
+import mailer
+
+try:  # optional: load .env locally
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+logging.basicConfig(level=logging.INFO)
+app = Flask(__name__)
+
+
+def _secret_key():
+    """SECRET_KEY from the environment; for local runs a random key is generated once and kept in data/."""
+    key = os.getenv("SECRET_KEY")
+    if key:
+        return key
+    path = os.path.join(os.path.dirname(db.DB_PATH) if not db.IS_PG else os.path.join(os.path.dirname(__file__), "data"), "secret.key")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not os.path.exists(path):
+        with open(path, "w") as f:
+            f.write(secrets.token_hex(32))
+    return open(path).read().strip()
+
+
+app.config.update(SECRET_KEY=_secret_key(), SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE") == "1", PERMANENT_SESSION_LIFETIME=timedelta(days=30))
+db.init_db()
+
+
+def err(msg, code=400):
+    return jsonify({"error": msg}), code
+
+
+_hits = {}
+
+
+def _limiter(env_name, default):
+    """Small in-memory rate limiter, keyed by signed-in user (or client IP) and endpoint."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(*a, **k):
+            limit = int(os.getenv(env_name, default))
+            who = f"u{g.user['id']}" if getattr(g, "user", None) else (
+                request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote_addr or "?")
+            now, key = time.monotonic(), (who, request.endpoint)
+            if len(_hits) > 5000:
+                _hits.clear()
+            recent = [t for t in _hits.get(key, []) if now - t < 60]
+            if len(recent) >= limit:
+                return err("Too many requests. Please slow down and try again in a minute.", 429)
+            _hits[key] = recent + [now]
+            return fn(*a, **k)
+        return wrapper
+    return deco
+
+
+rate_limited = _limiter("RATE_LIMIT_PER_MIN", 40)   # AI and webhook endpoints
+auth_limited = _limiter("AUTH_RATE_LIMIT_PER_MIN", 10)  # sign-in / sign-up / guest creation
+
+_PUBLIC_PREFIXES = ("/static/", "/api/auth/", "/api/voice/")
+_PUBLIC_PATHS = {"/login", "/reset", "/api/health", "/sw.js", "/manifest.webmanifest"}
+
+
+@app.before_request
+def _gate():
+    """CSRF header for API writes, sign-in requirement, and per-request current user."""
+    path = request.path
+    if request.method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/") and not path.startswith("/api/voice/"):
+        if request.headers.get("X-BB") != "1":  # cross-site forms cannot set custom headers
+            return err("Missing request header.", 403)
+    g.user = None
+    user_id = session.get("uid")
+    if user_id:
+        g.user = db.get_user(user_id)
+        if not g.user or session.get("pv") != _pw_version(g.user):
+            g.user = None
+            session.clear()
+    if g.user:
+        db.set_user(g.user["id"])
+        if request.method == "GET" and (path in ("/", "/expenses") or path.startswith("/api/")):
+            db.apply_recurring()
+        return None
+    if path in _PUBLIC_PATHS or path.startswith(_PUBLIC_PREFIXES):
+        return None
+    if path.startswith("/api/"):
+        return jsonify({"error": "Please sign in.", "auth_required": True}), 401
+    return redirect("/login" + (f"?next={path}" if path != "/" else ""))
+
+
+@app.teardown_request
+def _forget_user(_exc):
+    db.clear_user()
+
+
+def _clean_expense(d, base=None):
+    """Validate an expense payload. Returns (values, error_response). `base` supplies defaults when editing."""
+    base = base or {}
+    try:
+        amount = float(d.get("amount", base.get("amount")))
+    except (TypeError, ValueError):
+        return None, err("Amount must be a number.")
+    if not math.isfinite(amount) or amount <= 0 or amount > 10_000_000:
+        return None, err("Amount must be between 0 and 1,00,00,000.")
+    cat = d.get("category", base.get("category"))
+    desc = str(d.get("description", base.get("description")) or "").strip()
+    if not desc and cat in db.CATEGORIES:
+        desc = cat  # tap-to-add: amount + category is enough
+    if not desc:
+        return None, err("Description is required.")
+    when = d.get("date") or base.get("date") or db.today().isoformat()
+    if not _valid_date(when):
+        return None, err("Date must be YYYY-MM-DD and not in the future.")
+    return {"amount": amount, "description": desc, "category": cat, "date": when}, None
+
+
+def _valid_date(s):
+    try:
+        return date.fromisoformat(s) <= db.today()
+    except (TypeError, ValueError):
+        return False
+
+
+def _month_arg():
+    m = request.args.get("month")
+    return m if m is None or re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", m) else False
+
+
+def _log_result(amount, description, category, when, source):
+    """Insert an expense and return a payload including the budget status for its category."""
+    eid = db.add_expense(amount, description, category, when, source)
+    status = analytics.category_status(category)
+    alert = None
+    if status and status["status"] in ("warn", "over"):
+        alert = (f"{category} is over budget ({status['pct']}% used)." if status["status"] == "over"
+                 else f"Heads up: {category} is at {status['pct']}% of its budget.")
+    return {"id": eid, "amount": amount, "description": description, "category": category,
+            "date": when, "category_status": status, "alert": alert}
+
+
+# ---------------- pages ----------------
+TABS = [("home", "/", "Overview", "i-home"), ("insights", "/insights", "Insights", "i-chart"),
+        ("add", "/add", "Add", "i-plus"), ("expenses", "/expenses", "Expenses", "i-list"),
+        ("assistant", "/assistant", "Assistant", "i-chat")]
+
+
+def _page(name, template, title):
+    return render_template(template, page=name, title=title, tabs=TABS, categories=db.CATEGORIES,
+                           ai_live=ai.gemini_enabled())
+
+
+@app.get("/login")
+def page_login():
+    if g.user and not g.user["is_guest"]:
+        return redirect("/")
+    return render_template("auth.html", page="auth", title="Sign in", tabs=None, categories=db.CATEGORIES,
+                           ai_live=ai.gemini_enabled())
+
+
+@app.get("/reset")
+def page_reset():
+    return render_template("reset.html", page="auth", title="Reset password", tabs=None, categories=db.CATEGORIES,
+                           ai_live=ai.gemini_enabled())
+
+
+@app.get("/")
+def index():
+    return _page("home", "home.html", "Overview")
+
+
+@app.get("/add")
+def page_add():
+    return _page("add", "add.html", "Add expense")
+
+
+@app.get("/insights")
+def page_insights():
+    return _page("insights", "insights.html", "Insights")
+
+
+@app.get("/expenses")
+def page_expenses():
+    return _page("expenses", "expenses.html", "Expenses")
+
+
+@app.get("/assistant")
+def page_assistant():
+    return _page("assistant", "assistant.html", "Assistant")
+
+
+@app.get("/budgets")
+def page_budgets():
+    return _page("budgets", "budgets.html", "Plan")
+
+
+# ---------------- accounts ----------------
+_EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$")
+_DUMMY_HASH = generate_password_hash("not-a-real-password")
+
+
+def _public_user(u):
+    return {"email": u["email"], "is_guest": bool(u["is_guest"]), "created_at": u["created_at"]}
+
+
+def _pw_version(user):
+    """Changes whenever the password does, so a reset signs out every other device."""
+    return "guest" if user["is_guest"] else hashlib.sha256((user["password_hash"] or "").encode()).hexdigest()[:16]
+
+
+def _start_session(user_id):
+    session.clear()
+    session["uid"] = user_id
+    session["pv"] = _pw_version(db.get_user(user_id))
+    session.permanent = True
+
+
+def _credentials():
+    d = request.get_json(silent=True) or {}
+    email = str(d.get("email") or "").strip().lower()
+    password = str(d.get("password") or "")
+    return email, password
+
+
+@app.post("/api/auth/signup")
+@auth_limited
+def api_signup():
+    email, password = _credentials()
+    if not _EMAIL.match(email):
+        return err("Enter a valid email address.")
+    if not 8 <= len(password) <= 128:
+        return err("Password must be 8 to 128 characters.")
+    if db.get_user_by_email(email):
+        return err("An account with this email already exists. Try signing in.", 409)
+    pw = generate_password_hash(password)
+    if g.user and g.user["is_guest"]:  # keep the guest's data: upgrade in place
+        db.upgrade_guest(g.user["id"], email, pw)
+        user_id = g.user["id"]
+    else:
+        user_id = db.create_user(email, pw)
+    _start_session(user_id)
+    return jsonify(_public_user(db.get_user(user_id))), 201
+
+
+@app.post("/api/auth/login")
+@auth_limited
+def api_login():
+    email, password = _credentials()
+    u = db.get_user_by_email(email) if email else None
+    ok = check_password_hash(u["password_hash"] if u else _DUMMY_HASH, password)  # same work either way
+    if not (u and ok):
+        return err("Incorrect email or password.", 401)
+    old_guest = g.user if g.user and g.user["is_guest"] and g.user["id"] != u["id"] else None
+    _start_session(u["id"])
+    if old_guest:
+        db.delete_user(old_guest["id"])
+    return jsonify(_public_user(u))
+
+
+RESET_MINUTES = 30
+_hash_token = lambda t: hashlib.sha256(t.encode()).hexdigest()  # only the hash is stored
+
+
+@app.post("/api/auth/forgot")
+@auth_limited
+def api_forgot():
+    """Always answers the same way, so it cannot be used to find out which emails have accounts."""
+    email, _ = _credentials()
+    u = db.get_user_by_email(email) if _EMAIL.match(email) else None
+    if u and not u["is_guest"]:
+        token = secrets.token_urlsafe(32)
+        expires = (datetime.now(timezone.utc) + timedelta(minutes=RESET_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
+        db.save_reset(u["id"], _hash_token(token), expires)
+        base = (os.getenv("PUBLIC_URL") or request.url_root).rstrip("/")
+        mailer.send(email, "Reset your BudgetBuddy password",
+                    f"Someone asked to reset the password for this BudgetBuddy account.\n\n"
+                    f"Open this link within {RESET_MINUTES} minutes to choose a new one:\n{base}/reset?token={token}\n\n"
+                    "If this was not you, ignore this email: your password stays the same.")
+    return jsonify({"ok": True, "message": "If that email has an account, we've sent a reset link."})
+
+
+@app.post("/api/auth/reset")
+@auth_limited
+def api_reset_password():
+    d = request.get_json(silent=True) or {}
+    password = str(d.get("password") or "")
+    if not 8 <= len(password) <= 128:
+        return err("Password must be 8 to 128 characters.")
+    row = db.find_reset(_hash_token(str(d.get("token") or "")))
+    if not row or row["expires_at"] < datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"):
+        return err("This reset link is invalid or has expired. Request a new one.", 400)
+    db.set_password(row["user_id"], generate_password_hash(password))  # also burns the link
+    session.clear()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/auth/guest")
+@auth_limited
+def api_guest():
+    """Try the app with sample data, no sign-up. Guest accounts are purged after 7 days."""
+    if g.user:
+        return jsonify(_public_user(g.user))
+    db.purge_old_guests()
+    user_id = db.create_user(is_guest=True)
+    _start_session(user_id)
+    return jsonify(_public_user(db.get_user(user_id))), 201
+
+
+@app.post("/api/auth/logout")
+def api_logout():
+    if g.user and g.user["is_guest"]:
+        db.delete_user(g.user["id"])  # nothing else can reach a guest account once the session is gone
+    session.clear()
+    return jsonify({"ok": True})
+
+
+@app.get("/api/me")
+def api_me():
+    return jsonify({**_public_user(g.user), "voice_token": g.user["voice_token"]})
+
+
+@app.post("/api/me/voice-token")
+def api_new_voice_token():
+    return jsonify({"voice_token": db.regenerate_token(g.user["id"])})
+
+
+@app.delete("/api/me")
+def api_delete_me():
+    if not g.user["is_guest"]:
+        password = str((request.get_json(silent=True) or {}).get("password") or "")
+        if not check_password_hash(g.user["password_hash"], password):
+            return err("Password is incorrect.", 403)
+    db.delete_user(g.user["id"])
+    session.clear()
+    return jsonify({"deleted": True})
+
+
+@app.get("/sw.js")
+def service_worker():
+    """Served from the site root so its scope covers every page."""
+    resp = app.send_static_file("sw.js")
+    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return app.send_static_file("manifest.webmanifest")
+
+
+@app.get("/api/health")
+def health():
+    return jsonify({"ok": True, "gemini": ai.gemini_enabled(), "model": ai.GEMINI_MODEL})
+
+
+# ---------------- expenses ----------------
+@app.get("/api/summary")
+def api_summary():
+    month = _month_arg()
+    if month is False:
+        return err("month must look like 2026-11.")
+    return jsonify(analytics.summary(month))
+
+
+@app.get("/api/expenses")
+def api_expenses():
+    month = _month_arg()
+    if month is False:
+        return err("month must look like 2026-11.")
+    try:
+        limit = max(1, min(int(request.args.get("limit", 50)), 200))
+    except ValueError:
+        return err("limit must be a whole number.")
+    return jsonify(db.list_expenses(month, limit))
+
+
+@app.post("/api/expenses")
+def api_add_expense():
+    v, e = _clean_expense(request.get_json(silent=True) or {})
+    if e:
+        return e
+    category = v["category"] if v["category"] in db.CATEGORIES else ai.categorize(v["description"])[0]
+    return jsonify(_log_result(v["amount"], v["description"], category, v["date"], "manual")), 201
+
+
+@app.put("/api/expenses/<int:eid>")
+def api_edit_expense(eid):
+    old = db.get_expense(eid)
+    if not old:
+        return err("Expense not found.", 404)
+    d = request.get_json(silent=True) or {}
+    v, e = _clean_expense(d, old)
+    if e:
+        return e
+    if v["category"] not in db.CATEGORIES:
+        v["category"] = old["category"]
+    db.update_expense(eid, v["amount"], v["description"], v["category"], v["date"])
+    return jsonify(db.get_expense(eid))
+
+
+@app.delete("/api/expenses/<int:eid>")
+def api_delete_expense(eid):
+    return jsonify({"deleted": db.delete_expense(eid)})
+
+
+@app.get("/api/export.csv")
+def api_export_csv():
+    month = _month_arg()
+    if month is False:
+        return err("month must look like 2026-11.")
+    safe = lambda x: ("'" + x) if isinstance(x, str) and x[:1] in "=+-@\t\r" else x  # spreadsheet formula injection
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["date", "amount", "category", "description", "source"])
+    for r in reversed(db.list_expenses(month, 100000)):
+        w.writerow([r["date"], r["amount"], r["category"], safe(r["description"]), r["source"]])
+    return Response(buf.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="budgetbuddy-{month or "all"}.csv"'})
+
+
+@app.post("/api/quick-add")
+@rate_limited
+def api_quick_add():
+    """Natural-language logging: 'spent 250 on lunch yesterday', 'coffee 80 and lunch 200', 'save 10000 by march'."""
+    text = str((request.get_json(silent=True) or {}).get("text", "")).strip()
+    if not text:
+        return err("Type or say an expense, e.g. 'spent 250 on lunch'.")
+    goal = ai.parse_goal(text)
+    if goal:
+        gid = db.add_goal(goal["name"], goal["target"], goal["deadline"])
+        return jsonify({"kind": "goal", "goal": _goal_view(next(g for g in db.list_goals() if g["id"] == gid))}), 201
+    items, engine = ai.parse_expenses(text)
+    if not items:
+        return err("I couldn't find an amount in that. Try: 'spent 250 on lunch'.")
+    results = [_log_result(i["amount"], i["description"], i["category"], i["date"], "quick-add") for i in items]
+    return jsonify({**results[0], "kind": "expense", "engine": engine, "items": results, "count": len(results)}), 201
+
+
+# ---------------- recurring bills ----------------
+@app.get("/api/recurring")
+def api_recurring():
+    return jsonify(db.list_recurring())
+
+
+@app.post("/api/recurring")
+def api_add_recurring():
+    d = request.get_json(silent=True) or {}
+    v, e = _clean_expense({**d, "date": None})
+    if e:
+        return e
+    if v["category"] not in db.CATEGORIES:
+        v["category"] = ai.categorize(v["description"])[0]
+    try:
+        day = int(d.get("day"))
+    except (TypeError, ValueError):
+        return err("Day of month must be 1 to 31.")
+    if not 1 <= day <= 31:
+        return err("Day of month must be 1 to 31.")
+    rid = db.add_recurring(v["description"], v["amount"], v["category"], day)
+    db.apply_recurring()
+    return jsonify(next(r for r in db.list_recurring() if r["id"] == rid)), 201
+
+
+@app.put("/api/recurring/<int:rid>")
+def api_toggle_recurring(rid):
+    db.set_recurring_active(rid, bool((request.get_json(silent=True) or {}).get("active")))
+    return jsonify({"ok": True})
+
+
+@app.delete("/api/recurring/<int:rid>")
+def api_delete_recurring(rid):
+    return jsonify({"deleted": db.delete_recurring(rid)})
+
+
+# ---------------- savings goals ----------------
+def _goal_view(g):
+    remaining = max(g["target"] - g["saved"], 0)
+    out = {**g, "remaining": round(remaining), "pct": min(100, round(g["saved"] / g["target"] * 100)),
+           "done": g["saved"] >= g["target"], "monthly_needed": None, "days_left": None}
+    if g["deadline"] and remaining:
+        days = (date.fromisoformat(g["deadline"]) - db.today()).days
+        out["days_left"] = days
+        out["monthly_needed"] = round(remaining / max(days / 30.4, 1)) if days > 0 else round(remaining)
+    return out
+
+
+@app.get("/api/goals")
+def api_goals():
+    return jsonify([_goal_view(g) for g in db.list_goals()])
+
+
+@app.post("/api/goals")
+def api_add_goal():
+    d = request.get_json(silent=True) or {}
+    name = str(d.get("name") or "").strip()
+    try:
+        target, saved = float(d.get("target")), float(d.get("saved") or 0)
+    except (TypeError, ValueError):
+        return err("Target must be a number.")
+    if not name:
+        return err("Give the goal a name.")
+    if not (math.isfinite(target) and 0 < target <= 100_000_000 and math.isfinite(saved) and 0 <= saved <= target):
+        return err("Target must be a positive amount and savings so far cannot exceed it.")
+    deadline = d.get("deadline") or None
+    if deadline:
+        try:
+            if date.fromisoformat(deadline) <= db.today():
+                return err("Deadline must be in the future.")
+        except ValueError:
+            return err("Deadline must be YYYY-MM-DD.")
+    gid = db.add_goal(name, target, deadline, saved)
+    return jsonify(_goal_view(next(g for g in db.list_goals() if g["id"] == gid))), 201
+
+
+@app.post("/api/goals/<int:gid>/contribute")
+def api_goal_contribute(gid):
+    try:
+        amount = float((request.get_json(silent=True) or {}).get("amount"))
+    except (TypeError, ValueError):
+        return err("Amount must be a number.")
+    if not math.isfinite(amount) or amount == 0 or abs(amount) > 10_000_000:
+        return err("Enter a non-zero amount.")
+    if not db.contribute_goal(gid, amount):
+        return err("Goal not found.", 404)
+    return jsonify(_goal_view(next(g for g in db.list_goals() if g["id"] == gid)))
+
+
+@app.delete("/api/goals/<int:gid>")
+def api_delete_goal(gid):
+    return jsonify({"deleted": db.delete_goal(gid)})
+
+
+# ---------------- budgets ----------------
+@app.get("/api/budgets")
+def api_budgets():
+    return jsonify(db.get_budgets())
+
+
+@app.put("/api/budgets")
+def api_set_budgets():
+    d = request.get_json(silent=True) or {}
+    clean = {}
+    for cat, val in d.items():
+        try:
+            v = float(val)
+        except (TypeError, ValueError):
+            return err(f"Budget for {cat} must be a number.")
+        if cat not in db.CATEGORIES or not math.isfinite(v) or v < 0:
+            return err(f"Invalid budget entry: {cat}.")
+        clean[cat] = v
+    db.set_budgets(clean)
+    return jsonify(db.get_budgets())
+
+
+# ---------------- AI ----------------
+@app.get("/api/insights")
+@rate_limited
+def api_insights():
+    result, engine = ai.insights(refresh=request.args.get("refresh") == "1")
+    return jsonify({**result, "engine": engine})
+
+
+@app.get("/api/weekly")
+@rate_limited
+def api_weekly():
+    text, engine = ai.weekly_summary(refresh=request.args.get("refresh") == "1")
+    return jsonify({**analytics.weekly(), "text": text, "engine": engine})
+
+
+@app.get("/api/what-if")
+def api_what_if():
+    cat = request.args.get("category")
+    try:
+        pct = float(request.args.get("pct", 10))
+    except ValueError:
+        return err("pct must be a number.")
+    if cat not in db.CATEGORIES or not 0 <= pct <= 100:
+        return err("Pick a category and a percentage between 0 and 100.")
+    return jsonify(analytics.what_if(cat, pct))
+
+
+@app.post("/api/chat")
+@rate_limited
+def api_chat():
+    q = str((request.get_json(silent=True) or {}).get("question", "")).strip()
+    if not q:
+        return err("Ask me something about your budget.")
+    answer, engine = ai.chat(q[:500])
+    return jsonify({"answer": answer, "engine": engine})
+
+
+@app.post("/api/reset-demo")
+def api_reset():
+    """Reload the sample dataset for a demo account."""
+    if not g.user["is_guest"]:
+        return err("Only demo accounts can reload sample data.", 403)
+    db.reset_demo()
+    return jsonify({"ok": True})
+
+
+# ---------------- Bolna.ai voice webhooks ----------------
+# Bolna's voice agent calls these as custom function tools. Responses include a short,
+# speakable "message" the agent reads back to the caller.
+def _voice_authorized():
+    """Each user has their own webhook token (shown on the Plan page); it also selects whose data is used."""
+    token = request.headers.get("X-Voice-Token") or request.args.get("token")
+    u = db.get_user_by_token(token)
+    if not u:
+        return False
+    g.user = u
+    db.set_user(u["id"])
+    return True
+
+
+def _speak_amount(x):
+    return f"{round(x):,} rupees"
+
+
+@app.post("/api/voice/log")
+@rate_limited
+def voice_log():
+    if not _voice_authorized():
+        return err("Unauthorized.", 401)
+    d = request.get_json(silent=True) or {}
+    text = str(d.get("text") or d.get("expense") or "").strip()
+    if not text and d.get("amount"):  # structured params: amount + description
+        text = f"{d.get('amount')} on {d.get('description', 'expense')}"
+    items, engine = ai.parse_expenses(text) if text else ([], None)
+    if not items:
+        return jsonify({"success": False,
+                        "message": "Sorry, I didn't catch the amount. Please say something like: spent 250 on lunch."})
+    results = [_log_result(i["amount"], i["description"], i["category"], i["date"], "voice") for i in items]
+    if len(results) == 1:
+        res = results[0]
+        st = res["category_status"] or {}
+        msg = f"Done. Logged {_speak_amount(res['amount'])} for {res['description']} under {res['category']}."
+        if st.get("pct") is not None:
+            msg += f" You've used {st['pct']} percent of your {res['category']} budget this month."
+        if res["alert"]:
+            msg += " Careful, you're " + ("over" if st["status"] == "over" else "close to") + " the limit."
+        return jsonify({"success": True, "message": msg, "expense": res, "expenses": results, "engine": engine})
+    parts = ", ".join(f"{_speak_amount(r['amount'])} for {r['description']}" for r in results)
+    msg = f"Done. Logged {len(results)} expenses: {parts}."
+    warn = [r["category"] for r in results if r["alert"]]
+    if warn:
+        msg += f" Careful, {' and '.join(sorted(set(warn)))} is near or over its limit."
+    return jsonify({"success": True, "message": msg, "expense": results[0], "expenses": results, "engine": engine})
+
+
+@app.post("/api/voice/query")
+@rate_limited
+def voice_query():
+    if not _voice_authorized():
+        return err("Unauthorized.", 401)
+    q = str((request.get_json(silent=True) or {}).get("question", "")).strip()
+    if not q:
+        return jsonify({"success": False, "message": "What would you like to know about your spending?"})
+    answer, engine = ai.chat(q[:500])
+    return jsonify({"success": True, "message": re.sub(r"₹\s*([\d,.]+)", r"\1 rupees", answer), "engine": engine})
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)), debug=os.getenv("FLASK_DEBUG") == "1")

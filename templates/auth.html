@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block bodyclass %}auth{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-logo" aria-hidden="true">₹</div>
+  <h1 class="large-title" style="text-align:center">BudgetBuddy</h1>
+  <p class="subtitle" style="text-align:center;margin-bottom:22px">Your AI budgeting assistant</p>
+
+  <div class="segmented" id="mode" role="group" aria-label="Sign in or create account" style="display:grid">
+    <button aria-pressed="true" data-m="login">Sign in</button>
+    <button aria-pressed="false" data-m="signup">Create account</button>
+  </div>
+
+  <form id="auth-form" class="card" style="margin-top:16px;display:grid;gap:12px" autocomplete="on">
+    <input class="field" type="email" name="email" placeholder="Email" autocomplete="email" required maxlength="320" aria-label="Email">
+    <input class="field" type="password" name="password" placeholder="Password" autocomplete="current-password" required minlength="8" maxlength="128" aria-label="Password">
+    <p class="muted small" id="pw-hint" hidden>At least 8 characters.</p>
+    <button type="button" class="link-btn" id="forgot-link" style="justify-self:start;font-size:15px">Forgot password?</button>
+    <p id="auth-ok" role="status" style="color:var(--green);font-size:14px" hidden></p>
+    <p id="auth-err" role="alert" style="color:var(--red);font-size:14px" hidden></p>
+    <button class="btn primary" id="auth-go">Sign in</button>
+  </form>
+
+  <div class="auth-or"><span>or</span></div>
+  <button class="btn" id="guest" style="width:100%">Try the demo with sample data</button>
+  <p class="muted small" style="text-align:center;margin-top:14px">Demo data is private to your browser session and deleted when you sign out or after 7 days. Create an account any time to keep it.</p>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='auth.js') }}"></script>{% endblock %}

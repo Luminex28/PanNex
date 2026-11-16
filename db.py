@@ -1,0 +1,455 @@
+"""Storage for BudgetBuddy: SQLite by default, PostgreSQL when DATABASE_URL is set.
+
+Every row belongs to a user. The current user is held in a context variable that the web layer sets
+per request (db.set_user), so query helpers stay free of user-id plumbing and cannot forget the filter.
+Dummy data only.
+"""
+import contextvars
+import os
+import random
+import secrets
+import sqlite3
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+IS_PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+DB_PATH = os.getenv("DB_PATH", os.path.join(os.path.dirname(__file__), "data", "finance.db"))
+TZ = ZoneInfo(os.getenv("APP_TZ", "Asia/Kolkata"))
+
+CATEGORIES = [
+    "Food & Dining", "Groceries", "Transport", "Shopping",
+    "Bills & Utilities", "Entertainment", "Education", "Health", "Other",
+]
+
+DEFAULT_BUDGETS = {
+    "Food & Dining": 6000, "Groceries": 4000, "Transport": 2500, "Shopping": 3000,
+    "Bills & Utilities": 3500, "Entertainment": 2000, "Education": 1500,
+    "Health": 1500, "Other": 1000,
+}
+
+_user = contextvars.ContextVar("bb_user_id", default=None)
+
+
+def set_user(user_id):
+    return _user.set(user_id)
+
+
+def clear_user():
+    _user.set(None)
+
+
+def uid():
+    v = _user.get()
+    if v is None:
+        raise RuntimeError("No current user: call db.set_user() first.")
+    return v
+
+
+def today() -> date:
+    return datetime.now(TZ).date()
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+# ---------------- connection layer (SQLite / PostgreSQL) ----------------
+class _Conn:
+    """Thin wrapper giving both engines the same API: execute / insert / many / script."""
+
+    def __init__(self, raw):
+        self.raw = raw
+
+    def execute(self, sql, args=()):
+        if IS_PG:
+            sql = sql.replace("?", "%s")
+        return self.raw.execute(sql, tuple(args))
+
+    def insert(self, sql, args=()):
+        """Run an INSERT and return the new row id."""
+        if IS_PG:
+            return self.raw.execute(sql.replace("?", "%s") + " RETURNING id", tuple(args)).fetchone()["id"]
+        return self.raw.execute(sql, tuple(args)).lastrowid
+
+    def many(self, sql, rows):
+        for r in rows:
+            self.execute(sql, r)
+
+    def script(self, ddl):
+        for stmt in (s.strip() for s in ddl.split(";")):
+            if stmt:
+                self.raw.execute(stmt)
+
+
+@contextmanager
+def conn():
+    """Open a connection, commit on success, always close."""
+    if IS_PG:
+        import psycopg
+        from psycopg.rows import dict_row
+        raw = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+    else:
+        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+        raw = sqlite3.connect(DB_PATH)
+        raw.row_factory = sqlite3.Row
+        raw.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield _Conn(raw)
+        raw.commit()
+    except Exception:
+        raw.rollback()
+        raise
+    finally:
+        raw.close()
+
+
+def _rows(cur):
+    return [dict(r) for r in cur.fetchall()]
+
+
+def _schema(pg):
+    _ID = "SERIAL PRIMARY KEY" if pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    _NUM = "DOUBLE PRECISION"
+    return f"""
+CREATE TABLE IF NOT EXISTS users (
+    id {_ID},
+    email TEXT UNIQUE,
+    password_hash TEXT,
+    is_guest INTEGER NOT NULL DEFAULT 0,
+    voice_token TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS password_resets (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS expenses (
+    id {_ID},
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    amount {_NUM} NOT NULL CHECK (amount > 0),
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'manual',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_expenses_user_date ON expenses(user_id, date);
+CREATE TABLE IF NOT EXISTS budgets (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category TEXT NOT NULL,
+    monthly_limit {_NUM} NOT NULL CHECK (monthly_limit >= 0),
+    PRIMARY KEY (user_id, category)
+);
+CREATE TABLE IF NOT EXISTS recurring (
+    id {_ID},
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    description TEXT NOT NULL,
+    amount {_NUM} NOT NULL CHECK (amount > 0),
+    category TEXT NOT NULL,
+    day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 31),
+    active INTEGER NOT NULL DEFAULT 1,
+    last_applied TEXT
+);
+CREATE TABLE IF NOT EXISTS goals (
+    id {_ID},
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    target {_NUM} NOT NULL CHECK (target > 0),
+    saved {_NUM} NOT NULL DEFAULT 0 CHECK (saved >= 0),
+    deadline TEXT,
+    created_at TEXT NOT NULL
+)
+"""
+
+
+_SCHEMA = _schema(IS_PG)
+
+
+def init_db():
+    with conn() as c:
+        if not IS_PG:
+            cols = [r["name"] for r in c.execute("PRAGMA table_info(expenses)").fetchall()]
+            if cols and "user_id" not in cols:  # pre-accounts prototype database (dummy data only): rebuild
+                for t in ("expenses", "budgets", "recurring", "goals"):
+                    c.execute(f"DROP TABLE IF EXISTS {t}")
+        c.script(_SCHEMA)
+
+
+# ---------------- users ----------------
+def _new_token():
+    return secrets.token_hex(16)
+
+
+def create_user(email=None, password_hash=None, is_guest=False):
+    """Create a user with default budgets; guests also get ~2 months of dummy expenses."""
+    with conn() as c:
+        user_id = c.insert("INSERT INTO users(email, password_hash, is_guest, voice_token, created_at) VALUES (?,?,?,?,?)",
+                           (email, password_hash, 1 if is_guest else 0, _new_token(), _now()))
+        c.many("INSERT INTO budgets(user_id, category, monthly_limit) VALUES (?,?,?)",
+               [(user_id, k, v) for k, v in DEFAULT_BUDGETS.items()])
+        if is_guest:
+            seed_demo(c, user_id)
+    return user_id
+
+
+def _user_row(cur):
+    r = cur.fetchone()
+    return dict(r) if r else None
+
+
+def get_user(user_id):
+    with conn() as c:
+        return _user_row(c.execute("SELECT * FROM users WHERE id=?", (user_id,)))
+
+
+def get_user_by_email(email):
+    with conn() as c:
+        return _user_row(c.execute("SELECT * FROM users WHERE email=?", (email,)))
+
+
+def get_user_by_token(token):
+    if not token:
+        return None
+    with conn() as c:
+        return _user_row(c.execute("SELECT * FROM users WHERE voice_token=?", (token,)))
+
+
+def upgrade_guest(user_id, email, password_hash):
+    with conn() as c:
+        c.execute("UPDATE users SET email=?, password_hash=?, is_guest=0 WHERE id=? AND is_guest=1", (email, password_hash, user_id))
+
+
+def regenerate_token(user_id):
+    token = _new_token()
+    with conn() as c:
+        c.execute("UPDATE users SET voice_token=? WHERE id=?", (token, user_id))
+    return token
+
+
+# ---------------- password reset ----------------
+def save_reset(user_id, token_hash, expires_at):
+    """One active reset link per user: a new request replaces the old one."""
+    with conn() as c:
+        c.execute("DELETE FROM password_resets WHERE user_id=?", (user_id,))
+        c.execute("INSERT INTO password_resets(user_id, token_hash, expires_at) VALUES (?,?,?)", (user_id, token_hash, expires_at))
+
+
+def find_reset(token_hash):
+    with conn() as c:
+        return _user_row(c.execute("SELECT user_id, expires_at FROM password_resets WHERE token_hash=?", (token_hash,)))
+
+
+def set_password(user_id, password_hash):
+    with conn() as c:
+        c.execute("UPDATE users SET password_hash=? WHERE id=?", (password_hash, user_id))
+        c.execute("DELETE FROM password_resets WHERE user_id=?", (user_id,))
+
+
+def delete_user(user_id):
+    with conn() as c:
+        for t in ("expenses", "budgets", "recurring", "goals", "password_resets"):  # explicit: SQLite FK cascade needs a pragma
+            c.execute(f"DELETE FROM {t} WHERE user_id=?", (user_id,))
+        c.execute("DELETE FROM users WHERE id=?", (user_id,))
+
+
+def purge_old_guests(days=7):
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+    with conn() as c:
+        ids = [r["id"] for r in c.execute("SELECT id FROM users WHERE is_guest=1 AND created_at < ?", (cutoff,)).fetchall()]
+    for i in ids:
+        delete_user(i)
+    return len(ids)
+
+
+# ---------------- demo data ----------------
+# (description, category, min, max)
+_DEMO = [
+    ("Lunch at canteen", "Food & Dining", 120, 260),
+    ("Swiggy dinner", "Food & Dining", 280, 520),
+    ("Cafe coffee with friends", "Food & Dining", 180, 420),
+    ("Zomato pizza", "Food & Dining", 350, 650),
+    ("Vegetables and fruits", "Groceries", 250, 700),
+    ("Monthly kirana order", "Groceries", 900, 1600),
+    ("Metro card recharge", "Transport", 200, 500),
+    ("Uber to office", "Transport", 140, 380),
+    ("Auto rickshaw", "Transport", 60, 160),
+    ("Myntra t-shirt", "Shopping", 600, 1500),
+    ("Amazon headphones case", "Shopping", 400, 1200),
+    ("Mobile recharge", "Bills & Utilities", 299, 299),
+    ("WiFi bill", "Bills & Utilities", 699, 699),
+    ("Electricity bill", "Bills & Utilities", 650, 1100),
+    ("Netflix subscription", "Entertainment", 199, 199),
+    ("Movie tickets", "Entertainment", 300, 700),
+    ("Spotify", "Entertainment", 119, 119),
+    ("Udemy course", "Education", 450, 900),
+    ("Notebook and stationery", "Education", 120, 350),
+    ("Pharmacy", "Health", 150, 450),
+    ("Gym day pass", "Health", 200, 350),
+    ("Gift for friend", "Other", 300, 800),
+]
+
+
+def seed_demo(c, user_id):
+    """Fill one user's account with ~2 months of realistic dummy expenses (deterministic)."""
+    rng = random.Random(42)
+    t = today()
+    start = (t.replace(day=1) - timedelta(days=1)).replace(day=1)  # first day of last month
+    rows, d, now = [], start, _now()
+    while d <= t:
+        for _ in range(rng.choice([1, 2, 2])):  # food-heavy, a few purchases on most days
+            desc, cat, lo, hi = rng.choices(
+                _DEMO, weights=[7, 6, 4, 4, 3, 0, 2, 2, 3, 2, 1, 0, 0, 0, 0, 3, 0, 1, 1, 1, 1, 1],
+            )[0]
+            rows.append((user_id, d.isoformat(), round(rng.uniform(lo, hi)), cat, desc, "demo", now))
+        d += timedelta(days=1)
+    for m_start in (start, t.replace(day=1)):  # fixed monthly items for both months
+        for desc, cat, amt, day in [
+            ("Mobile recharge", "Bills & Utilities", 299, 3), ("WiFi bill", "Bills & Utilities", 699, 5),
+            ("Electricity bill", "Bills & Utilities", 870, 9), ("Netflix subscription", "Entertainment", 199, 7),
+            ("Spotify", "Entertainment", 119, 7), ("Monthly kirana order", "Groceries", 1350, 2),
+        ]:
+            dd = m_start.replace(day=day)
+            if dd <= t:
+                rows.append((user_id, dd.isoformat(), amt, cat, desc, "demo", now))
+    c.many("INSERT INTO expenses(user_id, date, amount, category, description, source, created_at) VALUES (?,?,?,?,?,?,?)", rows)
+    c.execute("INSERT INTO goals(user_id, name, target, saved, deadline, created_at) VALUES (?,?,?,?,?,?)",
+              (user_id, "Emergency fund", 20000, 6500, (t.replace(day=1) + timedelta(days=200)).isoformat(), now))
+
+
+def reset_demo():
+    """Reload the sample data for the current (guest) user."""
+    u = uid()
+    with conn() as c:
+        for t in ("expenses", "budgets", "recurring", "goals"):
+            c.execute(f"DELETE FROM {t} WHERE user_id=?", (u,))
+        c.many("INSERT INTO budgets(user_id, category, monthly_limit) VALUES (?,?,?)",
+               [(u, k, v) for k, v in DEFAULT_BUDGETS.items()])
+        seed_demo(c, u)
+
+
+# ---------------- expenses (current user) ----------------
+def add_expense(amount, description, category, on_date=None, source="manual"):
+    on_date = on_date or today().isoformat()
+    with conn() as c:
+        return c.insert(
+            "INSERT INTO expenses(user_id, date, amount, category, description, source, created_at) VALUES (?,?,?,?,?,?,?)",
+            (uid(), on_date, float(amount), category, description.strip()[:120], source, _now()))
+
+
+def delete_expense(expense_id):
+    with conn() as c:
+        return c.execute("DELETE FROM expenses WHERE id=? AND user_id=?", (expense_id, uid())).rowcount
+
+
+def get_expense(expense_id):
+    with conn() as c:
+        return _user_row(c.execute("SELECT * FROM expenses WHERE id=? AND user_id=?", (expense_id, uid())))
+
+
+def update_expense(expense_id, amount, description, category, on_date):
+    with conn() as c:
+        return c.execute("UPDATE expenses SET amount=?, description=?, category=?, date=? WHERE id=? AND user_id=?",
+                         (float(amount), description.strip()[:120], category, on_date, expense_id, uid())).rowcount
+
+
+def list_expenses(month=None, limit=50):
+    q, args = "SELECT * FROM expenses WHERE user_id=?", [uid()]
+    if month:
+        q += " AND date LIKE ?"
+        args.append(month + "-%")
+    q += " ORDER BY date DESC, id DESC LIMIT ?"
+    args.append(limit)
+    with conn() as c:
+        return _rows(c.execute(q, args))
+
+
+def month_rows(month):
+    with conn() as c:
+        return _rows(c.execute("SELECT * FROM expenses WHERE user_id=? AND date LIKE ?", (uid(), month + "-%")))
+
+
+# ---------------- budgets ----------------
+def get_budgets():
+    with conn() as c:
+        return {r["category"]: r["monthly_limit"] for r in c.execute("SELECT category, monthly_limit FROM budgets WHERE user_id=?", (uid(),)).fetchall()}
+
+
+def set_budgets(new):
+    with conn() as c:
+        for cat, limit in new.items():
+            c.execute("INSERT INTO budgets(user_id, category, monthly_limit) VALUES (?,?,?) "
+                      "ON CONFLICT(user_id, category) DO UPDATE SET monthly_limit=excluded.monthly_limit",
+                      (uid(), cat, float(limit)))
+
+
+# ---------------- recurring bills ----------------
+def list_recurring():
+    with conn() as c:
+        return _rows(c.execute("SELECT * FROM recurring WHERE user_id=? ORDER BY day, id", (uid(),)))
+
+
+def add_recurring(description, amount, category, day):
+    """Add a recurring bill. If its day has already passed this month it starts next month."""
+    import calendar
+    t = today()
+    due = min(int(day), calendar.monthrange(t.year, t.month)[1])
+    last = t.strftime("%Y-%m") if due < t.day else None
+    with conn() as c:
+        return c.insert("INSERT INTO recurring(user_id, description, amount, category, day, last_applied) VALUES (?,?,?,?,?,?)",
+                        (uid(), description.strip()[:120], float(amount), category, int(day), last))
+
+
+def set_recurring_active(rid, active):
+    with conn() as c:
+        return c.execute("UPDATE recurring SET active=? WHERE id=? AND user_id=?", (1 if active else 0, rid, uid())).rowcount
+
+
+def delete_recurring(rid):
+    with conn() as c:
+        return c.execute("DELETE FROM recurring WHERE id=? AND user_id=?", (rid, uid())).rowcount
+
+
+def apply_recurring():
+    """Post each active recurring bill once per month, on or after its day. Idempotent."""
+    import calendar
+    t = today()
+    month = t.strftime("%Y-%m")
+    added = 0
+    with conn() as c:
+        for r in c.execute("SELECT * FROM recurring WHERE active=1 AND user_id=?", (uid(),)).fetchall():
+            if r["last_applied"] == month:
+                continue
+            day = min(r["day"], calendar.monthrange(t.year, t.month)[1])
+            if t.day < day:
+                continue
+            c.execute("INSERT INTO expenses(user_id, date, amount, category, description, source, created_at) VALUES (?,?,?,?,?,?,?)",
+                      (uid(), t.replace(day=day).isoformat(), r["amount"], r["category"], r["description"], "recurring", _now()))
+            c.execute("UPDATE recurring SET last_applied=? WHERE id=?", (month, r["id"]))
+            added += 1
+    return added
+
+
+# ---------------- savings goals ----------------
+def list_goals():
+    with conn() as c:
+        return _rows(c.execute("SELECT * FROM goals WHERE user_id=? ORDER BY id", (uid(),)))
+
+
+def add_goal(name, target, deadline=None, saved=0):
+    with conn() as c:
+        return c.insert("INSERT INTO goals(user_id, name, target, saved, deadline, created_at) VALUES (?,?,?,?,?,?)",
+                        (uid(), name.strip()[:60], float(target), float(saved), deadline, _now()))
+
+
+def contribute_goal(gid, amount):
+    with conn() as c:
+        return c.execute("UPDATE goals SET saved = CASE WHEN saved + ? < 0 THEN 0 ELSE saved + ? END WHERE id=? AND user_id=?",
+                         (float(amount), float(amount), gid, uid())).rowcount
+
+
+def delete_goal(gid):
+    with conn() as c:
+        return c.execute("DELETE FROM goals WHERE id=? AND user_id=?", (gid, uid())).rowcount

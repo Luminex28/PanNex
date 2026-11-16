@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="head">
+  <div class="titles">
+    <h1 class="large-title">Overview</h1>
+    <p class="subtitle" id="today"></p>
+  </div>
+  <span class="pill {{ 'live' if ai_live else '' }}" title="{{ 'Gemini key detected' if ai_live else 'No GEMINI_API_KEY set: using built-in rules' }}">{{ 'Gemini on' if ai_live else 'Rules mode' }}</span>
+</header>
+
+<div class="stack">
+  <section class="card empty-state" id="welcome" hidden>
+    <div class="big-emoji" aria-hidden="true">👋</div>
+    <h2>Welcome to BudgetBuddy</h2>
+    <p class="muted">Three quick steps to see where your money goes.</p>
+    <ol class="steps">
+      <li><span>1</span><div><b>Set your budgets</b><br><span class="muted small">Pick a monthly limit for each category.</span></div><a class="btn small" href="/budgets">Open</a></li>
+      <li><span>2</span><div><b>Add your first expense</b><br><span class="muted small">Enter an amount, then tap a category.</span></div><a class="btn small primary" href="/add">Add</a></li>
+      <li><span>3</span><div><b>Try it in words</b><br><span class="muted small">Type “coffee 80 and lunch 200”.</span></div><a class="btn small" href="/add">Try</a></li>
+    </ol>
+  </section>
+  <section class="card hero" id="hero" aria-label="Budget summary"></section>
+  <section class="alerts" id="alerts" aria-label="Alerts"></section>
+
+  <section class="card weekly card-tight" id="weekly" aria-label="Weekly check-in" hidden>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="flex:1">This week</b><span class="pill" id="weekly-engine"></span></div>
+    <p id="weekly-text"></p>
+  </section>
+
+  <a class="quick-add" href="/add"><span>Add an expense</span><span aria-hidden="true">＋</span></a>
+
+  <section id="top-sec">
+    <div class="section-title">Top categories</div>
+    <div class="list" id="top"></div>
+    <p style="text-align:right;padding:8px 16px 0"><a href="/insights">See all insights ›</a></p>
+  </section>
+
+  <section id="recent-sec">
+    <div class="section-title">Recent</div>
+    <div class="list" id="recent"></div>
+    <p style="text-align:right;padding:8px 16px 0"><a href="/expenses">All expenses ›</a></p>
+  </section>
+
+  <section id="goals-sec" hidden>
+    <div class="section-title">Savings goals</div>
+    <div class="list" id="goals"></div>
+  </section>
+
+  <section>
+    <div class="section-title">Plan</div>
+    <div class="list"><a class="li" href="/budgets" style="color:inherit">
+      <span class="icon" style="background:color-mix(in srgb,#007aff 16%,transparent)">🎯</span>
+      <span class="txt"><span class="t">Budgets, goals &amp; recurring bills</span><span class="s">Limits per category, savings goals, monthly bills</span></span><span class="muted">›</span></a></div>
+  </section>
+  <p class="foot">General budgeting assistance only. Not investment or financial advice. Prototype uses dummy data.</p>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='home.js') }}"></script>{% endblock %}

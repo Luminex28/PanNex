@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block bodyclass %}wide{% endblock %}
+{% block content %}
+<header class="head">
+  <div class="titles"><h1 class="large-title">Add expense</h1>
+    <p class="subtitle">Enter the amount, then tap a category.</p></div>
+</header>
+
+<div class="add-wrap">
+  <section class="amount" aria-label="Amount">
+    <span class="cur">₹</span><output id="amount" class="zero" aria-live="polite">0</output>
+  </section>
+
+  <div class="datebar">
+    <div class="segmented" id="date-seg" role="group" aria-label="Date">
+      <button aria-pressed="true" data-d="0">Today</button>
+      <button aria-pressed="false" data-d="1">Yesterday</button>
+      <button aria-pressed="false" data-d="x">Other</button>
+    </div>
+    <input type="date" id="date-pick" class="field" style="width:auto" hidden aria-label="Pick a date">
+  </div>
+
+  <div class="add-grid">
+    <section aria-label="Keypad">
+      <div class="keypad" id="keypad">
+        {% for k in ['1','2','3','4','5','6','7','8','9','.','0','⌫'] %}
+        <button class="key {{ 'fn' if k in ['.','⌫'] }}" data-k="{{ k }}" aria-label="{{ 'Delete' if k == '⌫' else k }}">{{ k }}</button>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section aria-label="Category">
+      <div class="section-title" style="padding-left:4px">Tap a category to add</div>
+      <div class="cats" id="cats"></div>
+      <div class="noteline" style="margin-top:14px">
+        <input class="field" id="note" maxlength="80" placeholder="Add a note (optional)" aria-label="Note">
+      </div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:4px">
+    <div style="font-weight:600;margin-bottom:10px">Or just say it</div>
+    <form id="say" class="noteline" autocomplete="off">
+      <input class="field" id="say-text" maxlength="200" placeholder="“coffee 80 and lunch 200” · “save 10000 by March”" aria-label="Describe an expense in words">
+      <button type="button" class="round ghost" id="mic" aria-label="Speak an expense">🎤</button>
+      <button class="round" aria-label="Add">↑</button>
+    </form>
+    <p class="muted small" style="margin-top:8px">Say several expenses at once, or set a goal like “save 10000 by March”.</p>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='add.js') }}"></script>{% endblock %}
