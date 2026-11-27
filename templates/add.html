@@ -42,17 +42,17 @@
     <div style="font-weight:600;margin-bottom:10px">Or just say it</div>
     <form id="say" class="noteline" autocomplete="off">
       <input class="field" id="say-text" maxlength="200" placeholder="“coffee 80 and lunch 200” · “save 10000 by March”" aria-label="Describe an expense in words">
-      <button type="button" class="round ghost" id="mic" aria-label="Speak an expense">🎤</button>
+      <button type="button" class="round ghost" id="mic" aria-label="Speak an expense"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg></button>
       <button class="round" aria-label="Add">↑</button>
     </form>
     <p class="muted small" style="margin-top:8px">Say several expenses at once, or set a goal like “save 10000 by March”.</p>
   </section>
 
   <a class="card card-tight import-link" href="/import">
-    <span style="font-size:28px" aria-hidden="true">📄</span>
+    <span class="icon" style="background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--blue)"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg></span>
     <span style="flex:1"><b>Import a bank or UPI statement</b><br><span class="muted small">CSV, PDF or a screenshot. Gemini categorises every row; you review before saving.</span></span>
     <span class="muted">›</span>
   </a>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='add.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='add.js', v=asset_v) }}"></script>{% endblock %}

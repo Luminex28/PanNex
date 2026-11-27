@@ -19,7 +19,7 @@ def deliver(to, subject, body):
         log.warning("SMTP not configured; email to %s not sent. Subject: %s\n%s", to, subject, body)
         return False
     msg = EmailMessage()
-    msg["From"] = os.getenv("SMTP_FROM") or os.getenv("SMTP_USER") or "BudgetBuddy <no-reply@localhost>"
+    msg["From"] = os.getenv("SMTP_FROM") or os.getenv("SMTP_USER") or "FinNex <no-reply@localhost>"
     msg["To"], msg["Subject"] = to, subject
     msg.set_content(body)
     port = int(os.getenv("SMTP_PORT", "587"))

@@ -26,7 +26,7 @@ api("/api/budgets").then((b) => { budgets = b; draw(); });
 
 // ---------- savings goals ----------
 function goalHtml(g) {
-  const sub = g.done ? "Goal reached 🎉" : `${inr(g.remaining)} to go${g.monthly_needed ? ` · about ${inr(g.monthly_needed)}/month` : ""}${g.days_left != null && g.days_left > 0 ? ` · ${g.days_left} days left` : ""}`;
+  const sub = g.done ? "Goal reached" : `${inr(g.remaining)} to go${g.monthly_needed ? ` · about ${inr(g.monthly_needed)}/month` : ""}${g.days_left != null && g.days_left > 0 ? ` · ${g.days_left} days left` : ""}`;
   return `<div class="goal" data-g="${g.id}"><div class="top"><b>${esc(g.name)}</b><span class="amt">${inr(g.saved)} / ${inr(g.target)}</span></div>
     <div class="track"><div class="fill" style="width:${g.pct}%"></div></div>
     <div class="muted small">${sub}</div>
@@ -67,7 +67,7 @@ async function loadRecurring() {
   $("#recurring").innerHTML = rs.map((r) => `<div class="li" data-r="${r.id}">${catIcon(r.category)}
     <span class="txt"><span class="t">${esc(r.description)}</span><span class="s">${inr(r.amount)} · day ${r.day} of every month</span></span>
     <button class="switch" role="switch" aria-checked="${!!r.active}" aria-label="Active" data-toggle></button>
-    <button class="btn small danger" data-del aria-label="Delete ${esc(r.description)}">✕</button></div>`).join("") || `<div class="empty">No recurring bills yet.</div>`;
+    <button class="btn small danger" data-del aria-label="Delete ${esc(r.description)}">${ico("x")}</button></div>`).join("") || `<div class="empty">No recurring bills yet.</div>`;
 }
 $("#recurring").addEventListener("click", async (e) => {
   const row = e.target.closest("[data-r]"); if (!row) return;
@@ -97,7 +97,7 @@ async function loadCategories() {
     <span class="txt"><span class="t">${esc(c.name)}</span><span class="s">Custom category</span></span>
     <button class="btn small danger" data-del aria-label="Delete ${esc(c.name)}">Delete</button></div>`).join("")
     || `<div class="empty">No custom categories yet. The nine built-in ones are always available.</div>`;
-  $("#icon-grid").innerHTML = d.icons.map((i) => `<button type="button" class="pick" aria-pressed="false" data-i="${i}" aria-label="Icon ${i}">${i}</button>`).join("");
+  $("#icon-grid").innerHTML = d.icons.map((i) => `<button type="button" class="pick" aria-pressed="false" data-i="${i}" aria-label="Icon ${i}">${ico(i)}</button>`).join("");
   $("#color-grid").innerHTML = d.colors.map((c) => `<button type="button" class="swatch" aria-pressed="false" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join("");
   pickIcon = d.icons[0]; pickColor = d.colors[0];
   $("#icon-grid .pick").setAttribute("aria-pressed", "true"); $("#color-grid .swatch").setAttribute("aria-pressed", "true");
@@ -145,7 +145,7 @@ $("#suggest").onclick = async () => {
         <td class="reason">${suggestion.income ? `Leaves ${inr(Math.max(suggestion.savings, 0))} (${Math.max(suggestion.savings_pct, 0)}%) of your income to save.` : "Add your income above to aim for 20% savings."}</td></tr>`;
     $("#sg-out").hidden = false;
   } catch (e) { toast(e.message, { kind: "bad", ms: 5000 }); }
-  finally { b.disabled = false; b.textContent = "✨ Suggest my budget"; }
+  finally { b.disabled = false; b.innerHTML = ico("sparkles") + " Suggest my budget"; }
 };
 $("#sg-close").onclick = () => { $("#sg-out").hidden = true; };
 $("#sg-apply").onclick = async () => {

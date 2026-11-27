@@ -1,4 +1,8 @@
-const state = { month: curMonth(), cat: "All", q: "", rows: [] };
+const qs = new URLSearchParams(location.search);
+const askedMonth = qs.get("month");
+const askedQ = (qs.get("q") || "").slice(0, 80);
+const state = { month: /^\d{4}-(0[1-9]|1[0-2])$/.test(askedMonth || "") && askedMonth <= curMonth() ? askedMonth : curMonth(), cat: "All", q: askedQ, rows: [] };
+if (askedQ) $("#q").value = askedQ;
 monthNav($("#mn"), state, load);
 
 const dayLabel = (iso) => {
@@ -17,7 +21,7 @@ function draw() {
   if (!rows.length) {
     $("#list").innerHTML = state.rows.length
       ? `<div class="list"><div class="empty">No expenses match your filter.</div></div>`
-      : `<div class="card empty-state"><div class="big-emoji" aria-hidden="true">🧾</div><h2>No expenses yet</h2>
+      : `<div class="card empty-state"><div class="big-icon">${ico("receipt")}</div><h2>No expenses yet</h2>
           <p class="muted">${state.month === curMonth() ? "Log your first one in a few seconds." : "Nothing was logged in this month."}</p>
           ${state.month === curMonth() ? `<a class="btn primary" href="/add">Add an expense</a>` : ""}</div>`;
     return;
@@ -28,7 +32,7 @@ function draw() {
     const sum = days[d].reduce((a, r) => a + r.amount, 0);
     return `<div class="day-head"><span>${dayLabel(d)}</span><span>${inr(sum)}</span></div><div class="list">${days[d].map((r) =>
       `<div class="li" data-row="${r.id}" style="cursor:pointer">${"<button class='minus' data-id='" + r.id + "' aria-label='Delete " + esc(r.description) + "'>−</button>"}${catIcon(r.category)}
-        <span class="txt"><span class="t">${esc(r.description)}</span><span class="s">${esc(r.category)}${r.source === "voice" ? " · 🎤" : ""}</span></span><span class="amt">${inr(r.amount)}</span></div>`).join("")}</div>`;
+        <span class="txt"><span class="t">${esc(r.description)}</span><span class="s">${esc(r.category)}${r.source === "voice" ? ` · ${ico("mic")} voice` : ""}</span></span><span class="amt">${inr(r.amount)}</span></div>`).join("")}</div>`;
   }).join("");
 }
 

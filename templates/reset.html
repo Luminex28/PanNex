@@ -16,4 +16,4 @@
   <p style="text-align:center;margin-top:18px"><a href="/login">Back to sign in</a></p>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='reset.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='reset.js', v=asset_v) }}"></script>{% endblock %}

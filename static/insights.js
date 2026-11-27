@@ -44,23 +44,24 @@ async function load() {
   if (s.is_current) { loadInsights(false); loadFlags(); loadHealth(); }
 }
 
-const FLAG_ICON = { outlier: "📈", category_spike: "🔺", duplicate: "👯", subscription: "🔁", leak: "💧" };
+const FLAG_ICON = { outlier: "trending", category_spike: "chart", duplicate: "copy", subscription: "repeat", leak: "droplet" };
 const FLAG_LABEL = { outlier: "Unusually large", category_spike: "Running high", duplicate: "Possible duplicate", subscription: "Subscription", leak: "Small leak" };
 async function loadFlags() {
   try {
     const r = await api("/api/flags");
     $("#flag-count").textContent = r.flags.length ? `${r.flags.length} to review` : "All clear";
     $("#flag-count").className = "pill" + (r.flags.some((f) => f.severity === "high") ? " over" : r.flags.length ? " warn" : " live");
+    $("#flag-top").textContent = r.flags.length ? (r.flags.find((f) => f.severity !== "low") || r.flags[0]).title : "Nothing unusual in the last 30 days";
     $("#flags").innerHTML = r.flags.map((f) => `<div class="flag"><div class="top"><span class="sev ${f.severity}" title="${f.severity}"></span>
-        <b>${FLAG_ICON[f.type] || ""} ${esc(f.title)}</b><span class="pill">${FLAG_LABEL[f.type] || ""}</span></div>
+        <b>${FLAG_ICON[f.type] ? `<span class="flag-ic">${ico(FLAG_ICON[f.type])}</span>` : ""}${esc(f.title)}</b><span class="pill">${FLAG_LABEL[f.type] || ""}</span></div>
         <details><summary>Why was this flagged?</summary><p>${esc(f.why)}</p></details></div>`).join("")
-      || `<div class="empty" style="padding:24px">Nothing unusual in the last 30 days. 🎉</div>`;
+      || `<div class="empty" style="padding:24px">Nothing unusual in the last 30 days.</div>`;
     const nw = r.needs_wants, t = nw.total || 1;
     $("#nw").innerHTML = nw.total ? `
       <div class="split" role="img" aria-label="Needs ${Math.round(nw.needs / t * 100)}%, wants ${nw.wants_pct}%">
         <div class="need" style="width:${nw.needs / t * 100}%"></div><div class="want" style="width:${nw.wants / t * 100}%"></div></div>
       <div class="split-legend"><span><i style="background:var(--blue)"></i>Needs <b>${inr(nw.needs)}</b></span>
-        <span><i style="background:var(--orange)"></i>Wants <b>${inr(nw.wants)}</b> (${nw.wants_pct}%)</span></div>
+        <span><i style="background:var(--want)"></i>Wants <b>${inr(nw.wants)}</b> (${nw.wants_pct}%)</span></div>
       <p class="muted small" style="margin-top:10px">${nw.guideline
         ? `50/30/20 guide for your ${inr(nw.income)} income: needs up to ${inr(nw.guideline.needs)}, wants up to ${inr(nw.guideline.wants)}, save ${inr(nw.guideline.savings)}. Wants so far: ${nw.wants <= nw.guideline.wants ? "within" : "over"} the guide.`
         : `Needs are essentials (groceries, bills, transport, health, education); wants are the rest. <a href="/budgets">Add your income</a> to compare with the 50/30/20 guide.`}</p>
@@ -111,3 +112,12 @@ async function whatIf() {
 }
 $("#wi-cat").onchange = whatIf; $("#wi-pct").oninput = () => { clearTimeout(wiTimer); wiTimer = setTimeout(whatIf, 120); };
 whatIf();
+
+// Unusual spending starts minimised; it opens when linked to directly (#flags-card) or if the user left it open
+{
+  const card = $("#flags-card");
+  let open = location.hash === "#flags-card";
+  try { open = open || localStorage.getItem("fx-unusual-open") === "1"; } catch (_) {}
+  card.open = open;
+  card.addEventListener("toggle", () => { try { localStorage.setItem("fx-unusual-open", card.open ? "1" : "0"); } catch (_) {} });
+}

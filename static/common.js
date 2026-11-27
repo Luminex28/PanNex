@@ -5,16 +5,19 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const inrx = (n) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const engineLabel = (e) => (e === "gemini" ? "Gemini" : "Rule-based");
 
-// Category look: SF-style system colours + emoji glyphs
+// Line icons from the sprite in _icons.html
+const ico = (name, cls = "ico") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
+// Category look: one line icon + one colour each (greens and cool tones; no orange or yellow)
 const CAT = {
-  "Food & Dining": ["🍜", "#ff9500"], "Groceries": ["🛒", "#34c759"], "Transport": ["🚕", "#007aff"],
-  "Shopping": ["🛍️", "#ff2d55"], "Bills & Utilities": ["💡", "#ffb400"], "Entertainment": ["🎬", "#af52de"],
-  "Education": ["📚", "#5856d6"], "Health": ["💊", "#ff3b30"], "Other": ["✨", "#8e8e93"],
+  "Food & Dining": ["utensils", "#059669"], "Groceries": ["cart", "#166534"], "Transport": ["car", "#0284C7"],
+  "Shopping": ["bag", "#DC2626"], "Bills & Utilities": ["zap", "#4F46E5"], "Entertainment": ["film", "#7C3AED"],
+  "Education": ["book-open", "#0D9488"], "Health": ["pill", "#0891B2"], "Other": ["dots", "#64748B"],
 };
-Object.assign(CAT, window.CATEGORY_META || {});   // the user's own categories: [icon, colour]
+Object.assign(CAT, window.CATEGORY_META || {});   // the user's own categories: [icon name, colour]
 const catIcon = (name, cls = "icon") => {
   const [g, c] = CAT[name] || CAT.Other;
-  return `<span class="${cls}" style="background:color-mix(in srgb, ${c} 18%, transparent)" aria-hidden="true">${g}</span>`;
+  return `<span class="${cls}" style="background:color-mix(in srgb, ${c} 13%, transparent);color:${c}" aria-hidden="true">${ico(g)}</span>`;
 };
 const catColor = (name) => (CAT[name] || CAT.Other)[1];
 
@@ -33,7 +36,7 @@ let toastTimer;
 function toast(title, { sub = "", kind = "", action = null, ms = 4200 } = {}) {
   const t = $("#toast"), btn = $("button", t);
   t.className = kind; $(".msg", t).innerHTML = `${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ""}`;
-  $(".dot", t).textContent = kind === "bad" ? "!" : kind === "warn" ? "!" : "✓";
+  $(".dot", t).innerHTML = ico(kind === "bad" || kind === "warn" ? "alert" : "check");
   btn.hidden = !action;
   if (action) { btn.textContent = action.label; btn.onclick = () => { clearTimeout(toastTimer); t.classList.remove("show"); action.run(); }; }
   void t.offsetWidth; t.classList.add("show");
@@ -73,3 +76,29 @@ function setupMic(btn, onText, onFail) {
 }
 
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+
+// Show / hide button (eye) on every password field, so people can check what they typed
+function addPasswordToggles(root = document) {
+  for (const input of root.querySelectorAll("input[type=password]:not([data-eye])")) {
+    input.dataset.eye = "1";
+    const wrap = document.createElement("div");
+    wrap.className = "pw-wrap";
+    input.replaceWith(wrap);
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "pw-eye";
+    btn.setAttribute("aria-label", "Show password"); btn.setAttribute("aria-pressed", "false");
+    btn.innerHTML = ico("eye");
+    btn.onclick = () => {
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.innerHTML = ico(show ? "eye-off" : "eye");
+      btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      btn.setAttribute("aria-pressed", String(show));
+      input.focus({ preventScroll: true });
+      const end = input.value.length; try { input.setSelectionRange(end, end); } catch (_) {}
+    };
+    wrap.append(input, btn);
+    input.form?.addEventListener("submit", () => { if (input.type === "text") btn.click(); });  // never submit while shown
+  }
+}
+addPasswordToggles();

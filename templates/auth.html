@@ -2,28 +2,39 @@
 {% block bodyclass %}auth{% endblock %}
 {% block content %}
 <div class="auth-wrap">
-  <div class="auth-logo" aria-hidden="true">₹</div>
-  <h1 class="large-title" style="text-align:center">BudgetBuddy</h1>
-  <p class="subtitle" style="text-align:center;margin-bottom:22px">Your AI budgeting assistant</p>
+  <div class="auth-brand">{% include "_logo.html" %}</div>
+  <h1 class="large-title auth-name">Fin<span class="nex">Nex</span></h1>
+  <p class="subtitle" style="text-align:center;margin-bottom:22px">Money, made clear. Your AI budgeting assistant.</p>
 
-  <div class="segmented" id="mode" role="group" aria-label="Sign in or create account" style="display:grid">
-    <button aria-pressed="true" data-m="login">Sign in</button>
-    <button aria-pressed="false" data-m="signup">Create account</button>
-  </div>
-
-  <form id="auth-form" class="card" style="margin-top:16px;display:grid;gap:12px" autocomplete="on">
-    <input class="field" type="email" name="email" placeholder="Email" autocomplete="email" required maxlength="320" aria-label="Email">
-    <input class="field" type="password" name="password" placeholder="Password" autocomplete="current-password" required minlength="8" maxlength="128" aria-label="Password">
-    <p class="muted small" id="pw-hint" hidden>At least 8 characters.</p>
-    <button type="button" class="link-btn" id="forgot-link" style="justify-self:start;font-size:15px">Forgot password?</button>
-    <p id="auth-ok" role="status" style="color:var(--green);font-size:14px" hidden></p>
-    <p id="auth-err" role="alert" style="color:var(--red);font-size:14px" hidden></p>
-    <button class="btn primary" id="auth-go">Sign in</button>
-  </form>
+  <section class="card auth-card" id="auth-card" data-mode="login">
+    <div class="auth-tabs" id="mode" role="tablist" aria-label="Sign in or create account">
+      <button type="button" role="tab" id="tab-login" aria-selected="true" aria-controls="auth-form" data-m="login"><svg class="ico" aria-hidden="true"><use href="#i-login"/></svg>Sign in</button>
+      <button type="button" role="tab" id="tab-signup" aria-selected="false" aria-controls="auth-form" data-m="signup"><svg class="ico" aria-hidden="true"><use href="#i-user-plus"/></svg>Create account</button>
+    </div>
+    <form id="auth-form" class="auth-body" role="tabpanel" aria-labelledby="tab-login" autocomplete="on">
+      <div>
+        <h2 class="auth-title" id="auth-title">Welcome back</h2>
+        <p class="muted small" id="auth-sub">Sign in to see your budgets and spending.</p>
+      </div>
+      <ul class="auth-perks" id="auth-perks" hidden>
+        <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Your data stays with your account, on any device</li>
+        <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Starts empty; import a statement to begin fast</li>
+      </ul>
+      <input class="field" type="text" name="name" id="name-field" placeholder="Your name" autocomplete="name" maxlength="60" aria-label="Your name" hidden>
+      <input class="field" type="email" name="email" placeholder="Email" autocomplete="email" required maxlength="320" aria-label="Email">
+      <input class="field" type="password" name="password" placeholder="Password" autocomplete="current-password" required minlength="8" maxlength="128" aria-label="Password">
+      <p class="muted small" id="pw-hint" hidden>At least 8 characters.</p>
+      <button type="button" class="link-btn" id="forgot-link" style="justify-self:start;font-size:15px">Forgot password?</button>
+      <p id="auth-ok" role="status" style="color:var(--green-ink);font-size:14px" hidden></p>
+      <p id="auth-err" role="alert" style="color:var(--red);font-size:14px" hidden></p>
+      <button class="btn primary" id="auth-go">Sign in</button>
+      <button type="button" class="link-btn" id="back-login" style="justify-self:center;font-size:15px" hidden>Back to sign in</button>
+    </form>
+  </section>
 
   <div class="auth-or"><span>or</span></div>
   <button class="btn" id="guest" style="width:100%">Try the demo with sample data</button>
   <p class="muted small" style="text-align:center;margin-top:14px">Demo data is private to your browser session and deleted when you sign out or after 7 days. Create an account any time to keep it.</p>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='auth.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='auth.js', v=asset_v) }}"></script>{% endblock %}

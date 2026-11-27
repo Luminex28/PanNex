@@ -76,8 +76,12 @@ $("#save").onclick = async () => {
   $("#save").disabled = true;
   try {
     const r = await api("/api/statement/import", { method: "POST", body: JSON.stringify({ rows: sel }) });
-    toast(`Imported ${r.imported} expenses`, { sub: `${inr(r.total)} added. Opening your insights…`, action: { label: "View", run: () => (location.href = "/insights") } });
-    setTimeout(() => (location.href = "/insights"), 1800);
+    // Rows are saved under their own dates, so open Expenses at the latest month the statement covers
+    const months = r.months || [], last = months[months.length - 1] || curMonth();
+    const where = months.length > 1 ? `${monthLabel(months[0])} to ${monthLabel(last)}` : monthLabel(last);
+    const dest = `/expenses?month=${last}&imported=${r.imported}`;
+    toast(`Imported ${r.imported} expenses`, { sub: `${inr(r.total)} added, dated ${where}. Opening them…`, action: { label: "View", run: () => (location.href = dest) } });
+    setTimeout(() => (location.href = dest), 1800);
   } catch (e) { toast(e.message, { kind: "bad" }); $("#save").disabled = false; }
 };
 $("#cancel").onclick = () => { rows = []; $("#review").hidden = true; $("#pick").hidden = false; $("#file").value = ""; };

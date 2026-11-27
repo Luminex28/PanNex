@@ -30,13 +30,32 @@ _DATE_FORMATS = ["%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%y", "%d-%m-%y", "%Y
                  "%d %b %Y", "%d-%b-%Y", "%d %b %y", "%d-%b-%y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y", "%d %b, %Y"]
 
 
-def parse_date(s):
+_MONTH_FIRST = ["%m/%d/%Y", "%m-%d-%Y", "%m.%d.%Y", "%m/%d/%y", "%m-%d-%y"]
+_NUMERIC_DATE = re.compile(r"^\s*(\d{1,2})[/.-](\d{1,2})[/.-]\d{2,4}\b")
+
+
+def month_first(samples):
+    """True when a column of dates is written month-first (US style, 11/20/2026).
+
+    One date with a first number above 12 proves day-first; one with a second number above 12 proves
+    month-first. When every date is ambiguous (05/11/2026) we assume day-first, the Indian convention."""
+    first_big = second_big = False
+    for s in samples:
+        m = _NUMERIC_DATE.match(str(s or ""))
+        if m:
+            first_big |= int(m.group(1)) > 12
+            second_big |= int(m.group(2)) > 12
+    return second_big and not first_big
+
+
+def parse_date(s, monthfirst=False):
     s = re.sub(r"\s+", " ", str(s or "")).strip().strip(",")
     if not s:
         return None
     candidates = [s, re.split(r"[ T]\d{1,2}:\d{2}", s)[0].strip().strip(",")]  # drop a time part
+    formats = _MONTH_FIRST + _DATE_FORMATS if monthfirst else _DATE_FORMATS
     for c in candidates:
-        for f in _DATE_FORMATS:
+        for f in formats:
             try:
                 return datetime.strptime(c, f).date()
             except ValueError:
@@ -96,10 +115,12 @@ def _decode(data: bytes):
 
 _COLS = {
     "date": re.compile(r"(?i)^(txn |transaction |tran |posting |value )?date|^date|date$"),
-    "desc": re.compile(r"(?i)narration|description|particulars|remarks|details|merchant|payee|paid to|to/from|^name$|note"),
+    "cat": re.compile(r"(?i)^(category|categories|cat|expense type|spend type|head)$"),
+    "desc": re.compile(r"(?i)narration|description|particulars|remarks|details|merchant|payee|paid to|to/from|^name$|note|"
+                       r"^(item|items|expense|product|purpose|title|transaction|spent on|shop|store|vendor)$"),
     "debit": re.compile(r"(?i)withdrawal|debit|^dr\b|paid out|money out|amount \(dr\)|spent"),
     "credit": re.compile(r"(?i)deposit|credit|^cr\b|received|money in|amount \(cr\)"),
-    "amount": re.compile(r"(?i)^amount|amount$|^amt|(inr|₹|rs)\)?$"),
+    "amount": re.compile(r"(?i)^amount|amount$|^amt|(inr|₹|rs)\)?$|^(price|cost|value|total|sum|spend)$"),
     "type": re.compile(r"(?i)^(type|dr ?/ ?cr|cr ?/ ?dr|debit ?/ ?credit|txn type|transaction type)$"),
 }
 
@@ -110,7 +131,7 @@ def _map_header(cells):
     for i, c in enumerate(low):
         if not c:
             continue
-        for key in ("type", "debit", "credit", "date", "desc", "amount"):  # specific names first
+        for key in ("type", "cat", "debit", "credit", "date", "desc", "amount"):  # specific names first
             if key not in m and _COLS[key].search(c) and i not in m.values():
                 if key == "date" and "value" in c and any("date" in x and "value" not in x for x in low):
                     continue  # prefer the transaction date over the value date
@@ -151,9 +172,12 @@ def read_csv(data: bytes):
         j = cols.get(k)
         return r[j] if j is not None and j < len(r) else ""
 
+    body = table[head_i + 1:]
+    mf = month_first(cell(r, "date") for r in body)
+    cats = db.user_categories()
     raw = []
-    for r in table[head_i + 1:]:
-        d = parse_date(cell(r, "date"))
+    for r in body:
+        d = parse_date(cell(r, "date"), mf)
         if not d:
             continue
         desc = cell(r, "desc")
@@ -170,7 +194,11 @@ def read_csv(data: bytes):
             else:
                 kind = "neg" if a < 0 else "pos"
             amount = abs(a)
-        raw.append({"date": d, "raw": desc, "amount": amount, "kind": kind})
+        item = {"date": d, "raw": desc, "amount": amount, "kind": kind}
+        given = match_category(cell(r, "cat"), cats)
+        if given:
+            item["category"] = given  # the file already says what it was for
+        raw.append(item)
         if len(raw) >= MAX_ROWS:
             break
     # No type column: if signs are mixed, negatives are money out; if all one sign, they're all spending
@@ -181,6 +209,22 @@ def read_csv(data: bytes):
         elif r["kind"] == "pos":
             r["kind"] = "credit" if signs == {"neg", "pos"} else "debit"
     return raw
+
+
+def match_category(label, cats):
+    """Map a category written in the user's own file ("Food", "travel", "Bills") to one of their categories, or None."""
+    label = (label or "").strip().lower()
+    if len(label) < 3:
+        return None
+    for c in cats:
+        if c.lower() == label:
+            return c
+    for c in cats:
+        words = re.split(r"\W+", c.lower())
+        if label in words or c.lower().startswith(label) or label.startswith(words[0]):
+            return c
+    guess = ai.categorize_rules(label)
+    return guess if guess != "Other" else None
 
 
 # ---------------- Gemini ----------------

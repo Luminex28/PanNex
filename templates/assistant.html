@@ -8,7 +8,7 @@
 </header>
 <div class="mode-row">
   <div class="segmented" id="mode" role="group" aria-label="Assistant mode">
-    <button aria-pressed="true" data-m="auto">💬 My budget</button><button aria-pressed="false" data-m="learn">🎓 Learn</button>
+    <button aria-pressed="true" data-m="auto"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg> My budget</button><button aria-pressed="false" data-m="learn"><svg class="ico" aria-hidden="true"><use href="#i-grad"/></svg> Learn</button>
   </div>
   <span class="muted small" id="mode-hint">Questions about your own spending</span>
 </div>
@@ -33,9 +33,9 @@
 </div>
 <form class="composer" id="form" autocomplete="off">
   <input class="field" id="q" maxlength="300" placeholder="Ask a budgeting question" aria-label="Question">
-  <button type="button" class="round ghost" id="mic" aria-label="Speak">🎤</button>
+  <button type="button" class="round ghost" id="mic" aria-label="Speak"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg></button>
   <button class="round" aria-label="Send">↑</button>
 </form>
 <p class="foot">Explains money concepts for learning, but never recommends specific stocks, funds or loans. Not personalised financial advice: for that, talk to a licensed adviser.</p>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='assistant.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='assistant.js', v=asset_v) }}"></script>{% endblock %}

@@ -2,15 +2,33 @@ let mode = new URLSearchParams(location.search).get("mode") === "signup" ? "sign
 const form = $("#auth-form"), errEl = $("#auth-err"), okEl = $("#auth-ok");
 const next = (() => { const n = new URLSearchParams(location.search).get("next") || "/"; return n.startsWith("/") && !n.startsWith("//") ? n : "/"; })();
 
+const COPY = {
+  login: ["Welcome back", "Sign in to see your budgets and spending.", "Sign in"],
+  signup: ["Create your account", "Free. Just your name, email and a password.", "Create account"],
+  forgot: ["Reset your password", "We'll email you a link to choose a new one.", "Send reset link"],
+};
 function setMode(m) {
   mode = m;
-  $$("#mode button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.m === (m === "forgot" ? "login" : m)));
-  $("#auth-go").textContent = { login: "Sign in", signup: "Create account", forgot: "Send reset link" }[m];
+  const tab = m === "forgot" ? "login" : m;
+  $$("#mode [role=tab]").forEach((b) => { const on = b.dataset.m === tab; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
+  $("#auth-card").dataset.mode = m;
+  form.setAttribute("aria-labelledby", "tab-" + tab);
+  const [title, sub, go] = COPY[m];
+  $("#auth-title").textContent = title; $("#auth-sub").textContent = sub; $("#auth-go").textContent = go;
+  $("#auth-perks").hidden = m !== "signup";
+  form.name.hidden = m !== "signup"; form.name.required = m === "signup";
   form.password.autocomplete = m === "login" ? "current-password" : "new-password";
-  form.password.hidden = m === "forgot"; form.password.required = m !== "forgot";
-  $("#pw-hint").hidden = m !== "signup"; $("#forgot-link").hidden = m !== "login";
+  form.password.closest(".pw-wrap").hidden = m === "forgot"; form.password.required = m !== "forgot";
+  if (form.password.type === "text") form.password.parentElement.querySelector(".pw-eye").click();  // hide again when switching
+  $("#pw-hint").hidden = m !== "signup"; $("#forgot-link").hidden = m !== "login"; $("#back-login").hidden = m !== "forgot";
   errEl.hidden = true; okEl.hidden = true;
 }
+$("#back-login").onclick = () => setMode("login");
+// Arrow keys move between the two tabs (standard tab-list keyboard behaviour)
+$("#mode").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const next = mode === "signup" ? "login" : "signup"; setMode(next); $(`#tab-${next}`).focus();
+});
 $("#forgot-link").onclick = () => setMode("forgot");
 $("#mode").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (b) setMode(b.dataset.m); });
 
@@ -29,7 +47,8 @@ form.addEventListener("submit", async (e) => {
     } catch (err) { errEl.textContent = err.message; errEl.hidden = false; }
     return;
   }
-  go(mode === "login" ? "/api/auth/login" : "/api/auth/signup", { email: form.email.value, password: form.password.value });
+  go(mode === "login" ? "/api/auth/login" : "/api/auth/signup",
+     { email: form.email.value, password: form.password.value, ...(mode === "signup" ? { name: form.name.value } : {}) });
 });
 $("#guest").onclick = () => go("/api/auth/guest");
 setMode(mode);

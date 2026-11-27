@@ -1,12 +1,12 @@
 {
-  "name": "BudgetBuddy",
-  "short_name": "BudgetBuddy",
+  "name": "FinNex",
+  "short_name": "FinNex",
   "description": "AI personal finance and budgeting assistant",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f2f2f7",
-  "theme_color": "#f2f2f7",
+  "background_color": "#F6FAF7",
+  "theme_color": "#166534",
   "icons": [
     {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
     {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}

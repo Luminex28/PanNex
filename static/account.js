@@ -5,13 +5,17 @@ const link = (t, s, href) => `<a class="li" href="${href}" style="color:inherit"
 async function load() {
   me = await api("/api/me");
   const since = new Date(me.created_at.replace(" ", "T") + "Z").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
-  $("#profile").innerHTML = `<div class="big-avatar">${me.is_guest ? "👤" : esc(me.email[0].toUpperCase())}</div>
-    <div style="font-size:20px;font-weight:600">${me.is_guest ? "Demo account" : esc(me.email)}</div>
+  const initials = (me.name || "").split(/\s+/).filter(Boolean).map((w) => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join("").toUpperCase();
+  $("#profile").innerHTML = `<div class="big-avatar">${me.is_guest ? ico("user") : esc(initials || me.email[0].toUpperCase())}</div>
+    <div style="font-size:20px;font-weight:700;font-family:var(--head)">${me.is_guest ? "Demo account" : esc(me.name || me.email)}</div>
+    ${!me.is_guest && me.name ? `<div class="muted small">${esc(me.email)}</div>` : ""}
     <div class="muted small">${me.is_guest ? "Sample data. Deleted when you sign out or after 7 days." : "Member since " + since}</div>
     ${me.is_guest ? `<a class="btn primary" href="/login?mode=signup" style="margin-top:8px">Create an account to keep your data</a>` : ""}`;
   $("#stats").innerHTML = `<div class="kv"><span>Expenses logged</span><b>${me.expense_count}</b></div>
     <div class="kv"><span>Custom categories</span><b>${me.custom_category_count}</b></div>`;
   $("#pw-sec").hidden = me.is_guest;
+  $("#name-sec").hidden = me.is_guest;
+  $("#name-form").name.value = me.name || "";
   $("#actions").innerHTML =
     link("Categories, budgets and goals", "Manage on the Plan page", "/budgets")
     + `<a class="li" href="/api/export.csv" download style="color:inherit"><span class="txt"><span class="t">Export all expenses</span><span class="s">Download a CSV file</span></span><span class="muted">↓</span></a>`
@@ -44,3 +48,11 @@ $("#pw-form").addEventListener("submit", async (e) => {
   } catch (err) { toast(err.message, { kind: "bad" }); }
 });
 load();
+
+$("#name-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("/api/me/name", { method: "PUT", body: JSON.stringify({ name: e.target.name.value }) });
+    toast("Name saved"); setTimeout(() => location.reload(), 600);  // reload so the sidebar and greeting update
+  } catch (err) { toast(err.message, { kind: "bad" }); }
+});

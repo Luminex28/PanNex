@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <header class="head">
-  <a href="/" aria-label="Back to overview" style="font-size:28px;line-height:1;padding-right:4px">‹</a>
+  <a href="/" aria-label="Back to dashboard" style="font-size:28px;line-height:1;padding-right:4px">‹</a>
   <div class="titles"><h1 class="large-title">Account</h1></div>
 </header>
 <div class="stack">
@@ -9,6 +9,12 @@
 
   <section><div class="section-title">Your data</div>
     <div class="list" id="stats"></div></section>
+
+  <section id="name-sec" hidden><div class="section-title">Your name</div>
+    <form class="card card-tight" id="name-form" style="display:flex;gap:10px;flex-wrap:wrap" autocomplete="off">
+      <input class="field" name="name" maxlength="60" required placeholder="Your name" autocomplete="name" aria-label="Your name" style="flex:1;min-width:200px">
+      <button class="btn primary">Save name</button>
+    </form></section>
 
   <section id="pw-sec" hidden><div class="section-title">Password</div>
     <form class="card card-tight" id="pw-form" style="display:grid;gap:10px" autocomplete="off">
@@ -24,4 +30,4 @@
   <p class="foot">General budgeting assistance only. Not investment or financial advice.</p>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='account.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='account.js', v=asset_v) }}"></script>{% endblock %}

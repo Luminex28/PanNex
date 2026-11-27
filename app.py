@@ -30,6 +30,12 @@ except ImportError:
 
 logging.basicConfig(level=logging.INFO)
 app = Flask(__name__)
+ASSET_V = str(int(time.time()))  # changes on every deploy/restart so browsers fetch fresh CSS and JS
+
+
+@app.context_processor
+def _asset_version():
+    return {"asset_v": ASSET_V}
 
 
 def _secret_key():
@@ -164,19 +170,35 @@ def _log_result(amount, description, category, when, source):
 
 
 # ---------------- pages ----------------
-TABS = [("home", "/", "Overview", "i-home"), ("insights", "/insights", "Insights", "i-chart"),
+TABS = [("home", "/", "Dashboard", "i-grid"), ("insights", "/insights", "Insights", "i-chart"),
         ("add", "/add", "Add", "i-plus"), ("expenses", "/expenses", "Expenses", "i-list"),
         ("assistant", "/assistant", "Assistant", "i-chat")]
 
 
 def _avatar_letter():
+    """Initials for the avatar: from the name ("Swetank Pandey" -> "SP"), else the email's first letter; empty = person icon."""
     u = g.user
-    return "👤" if (u is None or u["is_guest"] or not u["email"]) else u["email"][0].upper()
+    if u is None or u["is_guest"]:
+        return ""
+    parts = (u.get("name") or "").split()
+    if parts:
+        return (parts[0][0] + (parts[-1][0] if len(parts) > 1 else "")).upper()
+    return u["email"][0].upper() if u["email"] else ""
+
+
+def _who():
+    """(full name, first name, short line) for the sidebar badge and greetings."""
+    u = g.user
+    if u is None or u["is_guest"]:
+        return "Demo account", "", "Sample data"
+    name = u.get("name") or ""
+    return (name or u["email"] or "Your account"), (name.split()[0] if name else ""), (u["email"] if name else "Personal account")
 
 
 def _page(name, template, title):
+    full, first, sub = _who()
     return render_template(template, page=name, title=title, tabs=TABS, categories=db.user_categories(), category_meta=db.category_meta(),
-                           avatar=_avatar_letter(), ai_live=ai.gemini_enabled())
+                           avatar=_avatar_letter(), ai_live=ai.gemini_enabled(), user_name=full, first_name=first, user_sub=sub)
 
 
 @app.get("/login")
@@ -195,7 +217,7 @@ def page_reset():
 
 @app.get("/")
 def index():
-    return _page("home", "home.html", "Overview")
+    return _page("home", "home.html", "Dashboard")
 
 
 @app.get("/add")
@@ -259,7 +281,18 @@ _DUMMY_HASH = generate_password_hash("not-a-real-password")
 
 
 def _public_user(u):
-    return {"email": u["email"], "is_guest": bool(u["is_guest"]), "created_at": u["created_at"]}
+    return {"email": u["email"], "name": u.get("name") or "", "is_guest": bool(u["is_guest"]), "created_at": u["created_at"]}
+
+
+def _clean_name(raw):
+    """A display name: 1-60 characters, single spaces, no control characters. Returns (name, error)."""
+    name = re.sub(r"\s+", " ", str(raw or "")).strip()
+    name = "".join(ch for ch in name if ch.isprintable())
+    if not name:
+        return None, "Enter your name."
+    if len(name) > 60:
+        return None, "Keep your name to 60 characters."
+    return name, None
 
 
 def _pw_version(user):
@@ -285,6 +318,9 @@ def _credentials():
 @auth_limited
 def api_signup():
     email, password = _credentials()
+    name, name_err = _clean_name((request.get_json(silent=True) or {}).get("name"))
+    if name_err:
+        return err(name_err)
     if not _EMAIL.match(email):
         return err("Enter a valid email address.")
     if not 8 <= len(password) <= 128:
@@ -293,10 +329,10 @@ def api_signup():
         return err("An account with this email already exists. Try signing in.", 409)
     pw = generate_password_hash(password)
     if g.user and g.user["is_guest"]:  # keep the guest's data: upgrade in place
-        db.upgrade_guest(g.user["id"], email, pw)
+        db.upgrade_guest(g.user["id"], email, pw, name)
         user_id = g.user["id"]
     else:
-        user_id = db.create_user(email, pw)
+        user_id = db.create_user(email, pw, name=name)
     _start_session(user_id)
     return jsonify(_public_user(db.get_user(user_id))), 201
 
@@ -331,8 +367,8 @@ def api_forgot():
         expires = (datetime.now(timezone.utc) + timedelta(minutes=RESET_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
         db.save_reset(u["id"], _hash_token(token), expires)
         base = (os.getenv("PUBLIC_URL") or request.url_root).rstrip("/")
-        mailer.send(email, "Reset your BudgetBuddy password",
-                    f"Someone asked to reset the password for this BudgetBuddy account.\n\n"
+        mailer.send(email, "Reset your FinNex password",
+                    f"Someone asked to reset the password for this FinNex account.\n\n"
                     f"Open this link within {RESET_MINUTES} minutes to choose a new one:\n{base}/reset?token={token}\n\n"
                     "If this was not you, ignore this email: your password stays the same.")
     return jsonify({"ok": True, "message": "If that email has an account, we've sent a reset link."})
@@ -376,6 +412,17 @@ def api_logout():
 @app.get("/api/me")
 def api_me():
     return jsonify({**_public_user(g.user), "expense_count": db.count_expenses(), "custom_category_count": len(db.list_custom_categories())})
+
+
+@app.put("/api/me/name")
+def api_set_name():
+    if g.user["is_guest"]:
+        return err("Create an account to set your name.", 403)
+    name, e = _clean_name((request.get_json(silent=True) or {}).get("name"))
+    if e:
+        return err(e)
+    db.set_name(g.user["id"], name)
+    return jsonify(_public_user(db.get_user(g.user["id"])))
 
 
 @app.post("/api/me/password")
@@ -486,7 +533,7 @@ def api_export_csv():
     for r in reversed(db.list_expenses(month, 100000)):
         w.writerow([r["date"], r["amount"], r["category"], safe(r["description"]), r["source"]])
     return Response(buf.getvalue(), mimetype="text/csv",
-                    headers={"Content-Disposition": f'attachment; filename="budgetbuddy-{month or "all"}.csv"'})
+                    headers={"Content-Disposition": f'attachment; filename="finnex-{month or "all"}.csv"'})
 
 
 @app.post("/api/quick-add")
@@ -716,7 +763,8 @@ def api_statement_import():
             v["category"] = ai.categorize_rules(v["description"])
         clean.append(v)
     n = db.add_expenses_bulk(clean, "statement")
-    return jsonify({"imported": n, "total": round(sum(v["amount"] for v in clean))}), 201
+    months = sorted({v["date"][:7] for v in clean})
+    return jsonify({"imported": n, "total": round(sum(v["amount"] for v in clean)), "months": months}), 201
 
 
 # ---------------- unusual spending, needs/wants, health ----------------
@@ -746,6 +794,23 @@ def api_set_income():
         return err("Income must be between 0 and 10,00,00,000.")
     db.set_income(v or None)
     return jsonify({"income": db.get_income()})
+
+
+@app.post("/api/budget/split")
+def api_budget_split():
+    """Onboarding: divide a monthly income into category budgets (50/30/20). {"income": n, "save": bool}."""
+    d = request.get_json(silent=True) or {}
+    try:
+        income = float(d.get("income") or 0)
+    except (TypeError, ValueError):
+        return err("Income must be a number.")
+    if not math.isfinite(income) or not 1000 <= income <= 100_000_000:
+        return err("Enter a monthly income of at least ₹1,000.")
+    split = ai.split_income(income)
+    if d.get("save"):
+        db.set_income(income)
+        db.set_budgets({r["category"]: r["limit"] for r in split["categories"]})
+    return jsonify({**split, "saved": bool(d.get("save"))})
 
 
 @app.get("/api/budget/suggest")

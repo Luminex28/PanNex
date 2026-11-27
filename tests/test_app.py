@@ -374,7 +374,7 @@ class PostgresAdapterTests(unittest.TestCase):
 class PasswordResetTests(unittest.TestCase):
     def make(self, email, password="original pass 1"):
         c = new_client(guest=False)
-        self.assertEqual(c.post("/api/auth/signup", json={"email": email, "password": password}).status_code, 201)
+        self.assertEqual(c.post("/api/auth/signup", json={"name": "Test User", "email": email, "password": password}).status_code, 201)
         return c
 
     def request_link(self, email):
@@ -437,7 +437,7 @@ class PasswordResetTests(unittest.TestCase):
 class EmptyStateTests(unittest.TestCase):
     def test_new_account_has_no_data_and_no_ai_calls(self):
         c = new_client(guest=False)
-        c.post("/api/auth/signup", json={"email": "fresh@example.com", "password": "fresh pass 123"})
+        c.post("/api/auth/signup", json={"name": "Test User", "email": "fresh@example.com", "password": "fresh pass 123"})
         s = c.get("/api/summary").get_json()
         self.assertEqual((s["txn_count"], s["total_spent"], s["prev_month_total"]), (0, 0, 0))
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}), mock.patch.object(ai.requests, "post") as post:
@@ -448,11 +448,29 @@ class EmptyStateTests(unittest.TestCase):
         self.assertIn("No expenses logged", wk["text"])
         self.assertEqual(c.get("/api/expenses").get_json(), [])
 
+    def test_onboarding_divides_income_50_30_20(self):
+        c = new_client(guest=False)
+        c.post("/api/auth/signup", json={"name": "Test User", "email": "split@example.com", "password": "split pass 123"})
+        p = c.post("/api/budget/split", json={"income": 40000}).get_json()
+        self.assertEqual((p["needs"], p["wants"]), (20000, 12000))      # 50% and 30%
+        self.assertGreaterEqual(p["savings"], 8000)                      # at least 20% left
+        self.assertEqual(sum(x["limit"] for x in p["categories"]), p["needs"] + p["wants"])
+        self.assertIsNone(c.get("/api/income").get_json()["income"])    # a preview saves nothing
+        s = c.post("/api/budget/split", json={"income": 40000, "save": True}).get_json()
+        self.assertTrue(s["saved"])
+        self.assertEqual(c.get("/api/income").get_json()["income"], 40000)
+        self.assertEqual(c.get("/api/budgets").get_json()["Bills & Utilities"], 8000)  # 40% of the needs half
+        self.assertEqual(c.post("/api/budget/split", json={"income": 50}).status_code, 400)
+        # with no history yet, Suggest my budget falls back to the same split instead of an error
+        sg = c.get("/api/budget/suggest")
+        self.assertEqual(sg.status_code, 200)
+        self.assertEqual(sg.get_json()["total"], 32000)
+
 
 class AuthTests(unittest.TestCase):
     def signup(self, email, password="correct horse 9"):
         c = new_client(guest=False)
-        r = c.post("/api/auth/signup", json={"email": email, "password": password})
+        r = c.post("/api/auth/signup", json={"name": "Test User", "email": email, "password": password})
         self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
         return c
 
@@ -485,12 +503,29 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(ok.status_code, 200)
         self.assertEqual(c.get("/api/me").get_json()["email"], email)
 
+    def test_name_is_saved_shown_and_editable(self):
+        c = new_client(guest=False)
+        r = c.post("/api/auth/signup", json={"name": "  Swetank   Pandey ", "email": "named@example.com", "password": "named pass 1"})
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(c.get("/api/me").get_json()["name"], "Swetank Pandey")   # extra spaces tidied
+        html = c.get("/").get_data(as_text=True)
+        self.assertIn("Swetank Pandey", html)                                    # sidebar badge
+        self.assertIn('data-name="Swetank"', html)                               # greeting uses the first name
+        self.assertIn(">SP<", html)                                              # initials in the avatar
+        self.assertEqual(c.put("/api/me/name", json={"name": "Swetank P"}).status_code, 200)
+        self.assertEqual(c.get("/api/me").get_json()["name"], "Swetank P")
+        self.assertEqual(c.put("/api/me/name", json={"name": ""}).status_code, 400)
+        self.assertEqual(c.put("/api/me/name", json={"name": "x" * 61}).status_code, 400)
+        g = new_client()                                                          # demo accounts have no name to set
+        self.assertEqual(g.put("/api/me/name", json={"name": "Demo"}).status_code, 403)
+
     def test_signup_validation(self):
         c = new_client(guest=False)
-        for body in ({"email": "nope", "password": "longenough1"}, {"email": "a@b.co", "password": "short"}):
+        for body in ({"name": "Test User", "email": "nope", "password": "longenough1"}, {"name": "Test User", "email": "a@b.co", "password": "short"},
+                     {"email": "a@b.co", "password": "longenough1"}, {"name": "   ", "email": "a@b.co", "password": "longenough1"}):
             self.assertEqual(c.post("/api/auth/signup", json=body).status_code, 400, body)
         self.signup("dup@example.com")
-        self.assertEqual(c.post("/api/auth/signup", json={"email": "dup@example.com", "password": "another pass 1"}).status_code, 409)
+        self.assertEqual(c.post("/api/auth/signup", json={"name": "Test User", "email": "dup@example.com", "password": "another pass 1"}).status_code, 409)
 
     def test_data_isolation_between_users(self):
         a, b = self.signup("a-iso@example.com"), self.signup("b-iso@example.com")
@@ -513,7 +548,7 @@ class AuthTests(unittest.TestCase):
         c = new_client()
         before = c.get("/api/summary").get_json()["total_spent"]
         self.assertGreater(before, 0)
-        r = c.post("/api/auth/signup", json={"email": "upgrade@example.com", "password": "longenough1"})
+        r = c.post("/api/auth/signup", json={"name": "Test User", "email": "upgrade@example.com", "password": "longenough1"})
         self.assertEqual(r.status_code, 201)
         self.assertFalse(c.get("/api/me").get_json()["is_guest"])
         self.assertEqual(c.get("/api/summary").get_json()["total_spent"], before)
@@ -557,7 +592,7 @@ class CustomCategoryTests(unittest.TestCase):
     def setUp(self):
         self.c = new_client()
 
-    def add(self, name="Pets", icon="🐶", color="#ff9500", budget=1500, client=None):
+    def add(self, name="Pets", icon="paw", color="#059669", budget=1500, client=None):
         return (client or self.c).post("/api/categories", json={"name": name, "icon": icon, "color": color, "budget": budget})
 
     def test_create_use_and_delete(self):
@@ -590,7 +625,7 @@ class CustomCategoryTests(unittest.TestCase):
         self.assertEqual(self.c.post("/api/expenses", json={"amount": 5, "category": "Nope", "description": "x"}).get_json()["category"] != "Nope", True)
 
     def test_limit(self):
-        icons = ["🐶", "🏠", "✈️", "🎁", "☕", "🍺", "🎮", "🏋️", "💄", "👶"]
+        icons = ["paw", "home", "plane", "gift", "coffee", "glass", "gamepad", "dumbbell", "sparkles", "baby"]
         for i in range(20):
             self.assertEqual(self.add(name=f"Cat {i}", icon=icons[i % len(icons)]).status_code, 201)
         self.assertEqual(self.add(name="One too many").status_code, 400)
@@ -613,9 +648,16 @@ class CustomCategoryTests(unittest.TestCase):
 
     def test_edit_icon_and_colour(self):
         self.add()
-        self.assertEqual(self.c.put("/api/categories/Pets", json={"icon": "🏠", "color": "#34c759"}).status_code, 200)
-        self.assertEqual(self.c.get("/api/categories").get_json()["custom"][0]["icon"], "🏠")
-        self.assertEqual(self.c.put("/api/categories/Pets", json={"icon": "x", "color": "#34c759"}).status_code, 400)
+        self.assertEqual(self.c.put("/api/categories/Pets", json={"icon": "home", "color": "#166534"}).status_code, 200)
+        self.assertEqual(self.c.get("/api/categories").get_json()["custom"][0]["icon"], "home")
+        self.assertEqual(self.c.put("/api/categories/Pets", json={"icon": "x", "color": "#166534"}).status_code, 400)
+
+    def test_old_emoji_categories_show_as_line_icons(self):
+        self.add()
+        with db.conn() as c:  # a category saved before the switch to line icons
+            c.execute("UPDATE categories SET icon=?, color=? WHERE name=?", ("🐶", "#ff9500", "Pets"))
+        cat = self.c.get("/api/categories").get_json()["custom"][0]
+        self.assertEqual((cat["icon"], cat["color"]), ("paw", "#059669"))
 
     def test_pages_receive_custom_category_meta(self):
         self.add(name="Pets")
@@ -634,7 +676,7 @@ class AccountPageTests(unittest.TestCase):
 
     def test_change_password(self):
         c = new_client(guest=False)
-        c.post("/api/auth/signup", json={"email": "chg@example.com", "password": "old password 1"})
+        c.post("/api/auth/signup", json={"name": "Test User", "email": "chg@example.com", "password": "old password 1"})
         other = new_client(guest=False)
         other.post("/api/auth/login", json={"email": "chg@example.com", "password": "old password 1"})
         self.assertEqual(c.post("/api/me/password", json={"current": "wrong", "new": "new password 22"}).status_code, 403)
@@ -698,11 +740,29 @@ class LiteracyTests(unittest.TestCase):
 class StatementTests(unittest.TestCase):
     def setUp(self):
         self.c = new_client(guest=False)
-        self.c.post("/api/auth/signup", json={"email": f"stmt{id(self)}@example.com", "password": "password 123"})
+        self.c.post("/api/auth/signup", json={"name": "Test User", "email": f"stmt{id(self)}@example.com", "password": "password 123"})
 
     def _upload(self, data, name="statement.csv"):
         import io
         return self.c.post("/api/statement/parse", data={"file": (io.BytesIO(data), name)}, content_type="multipart/form-data")
+
+    def test_us_style_dates_are_read_month_first(self):
+        rows = self._upload(b"Date,Description,Amount\n11/05/2026,Swiggy,250\n11/20/2026,Uber,180\n").get_json()["rows"]
+        self.assertEqual([r["date"] for r in rows], ["2026-11-05", "2026-11-20"])
+        rows = self._upload(b"Date,Description,Amount\n05/11/2026,Swiggy,250\n20/11/2026,Uber,180\n").get_json()["rows"]
+        self.assertEqual([r["date"] for r in rows], ["2026-11-05", "2026-11-20"])  # Indian day-first stays the default
+
+    def test_hand_made_csv_with_item_price_and_category(self):
+        r = self._upload(b"Date,Item,Category,Price\n2026-11-05,Pizza,Food,250\n2026-11-07,Rent,Bills,9000\n")
+        self.assertEqual(r.status_code, 200)
+        rows = r.get_json()["rows"]
+        self.assertEqual([(x["description"], x["amount"], x["category"]) for x in rows],
+                         [("Pizza", 250, "Food & Dining"), ("Rent", 9000, "Bills & Utilities")])
+
+    def test_import_reports_months_so_older_statements_can_be_found(self):
+        r = self.c.post("/api/statement/import", json={"rows": [{"date": "2026-08-05", "amount": 250, "description": "Swiggy", "category": "Food & Dining"}]})
+        self.assertEqual(r.get_json()["months"], ["2026-08"])
+        self.assertEqual(len(self.c.get("/api/expenses?month=2026-08").get_json()), 1)
 
     def test_unrecognised_csv_without_gemini_says_so(self):
         r = self._upload(b"hello world\nnothing here")

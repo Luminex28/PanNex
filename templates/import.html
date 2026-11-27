@@ -11,7 +11,7 @@
 <div class="stack">
   <section class="card" id="pick">
     <label class="drop" id="drop" for="file">
-      <span class="big-emoji" aria-hidden="true">📄</span>
+      <span class="big-icon"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg></span>
       <b>Drop a file here or tap to choose</b>
       <span class="muted small">CSV export, PDF statement, or a screenshot of your UPI app history (PNG/JPG, up to 8 MB)</span>
       <input type="file" id="file" accept=".csv,.txt,.pdf,image/png,image/jpeg,image/webp,image/heic" hidden>
@@ -51,4 +51,4 @@
   </section>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='import.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='import.js', v=asset_v) }}"></script>{% endblock %}

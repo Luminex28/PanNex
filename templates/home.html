@@ -1,65 +1,140 @@
 {% extends "base.html" %}
+{% block bodyclass %}dash-page{% endblock %}
 {% block content %}
-<header class="head">
-  <div class="titles">
-    <h1 class="large-title">Overview</h1>
-    <p class="subtitle" id="today"></p>
+{% macro i(name) %}<svg class="ico" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+<section class="page-head">
+  <div>
+    <h1 class="greet"><span id="greet" data-name="{{ first_name }}">Hello{{ ', ' ~ first_name if first_name }}</span>
+      <span class="date-pill">{{ i('calendar') }}<span id="today"></span></span></h1>
+    <p class="subtitle">Here is your money at a glance today.</p>
   </div>
-  <span class="pill {{ 'live' if ai_live else '' }}" title="{{ 'Gemini key detected' if ai_live else 'No GEMINI_API_KEY set: using built-in rules' }}">{{ 'Gemini on' if ai_live else 'Rules mode' }}</span>
-</header>
+  <div class="head-actions">
+    <a class="btn" href="/report">{{ i('download') }}<span>Report</span></a>
+    <a class="btn" href="/import">{{ i('upload') }}<span>Import</span></a>
+    <a class="btn" href="/budgets">{{ i('target') }}<span>Plan</span></a>
+    <a class="btn accent" href="/add">{{ i('plus') }}<span>Add expense</span></a>
+  </div>
+</section>
 
-<div class="stack">
-  <section class="card empty-state" id="welcome" hidden>
-    <div class="big-emoji" aria-hidden="true">👋</div>
-    <h2>Welcome to BudgetBuddy</h2>
-    <p class="muted">Three quick steps to see where your money goes.</p>
-    <ol class="steps">
-      <li><span>1</span><div><b>Set your budgets</b><br><span class="muted small">Pick a monthly limit for each category.</span></div><a class="btn small" href="/budgets">Open</a></li>
-      <li><span>2</span><div><b>Add your first expense</b><br><span class="muted small">Enter an amount, then tap a category.</span></div><a class="btn small primary" href="/add">Add</a></li>
-      <li><span>3</span><div><b>Try it in words</b><br><span class="muted small">Type “coffee 80 and lunch 200”.</span></div><a class="btn small" href="/add">Try</a></li>
-    </ol>
+<section class="card empty-state" id="welcome" hidden>
+  <div class="big-icon">{{ i('smile') }}</div>
+  <h2>Welcome to FinNex{{ ', ' ~ first_name if first_name }}</h2>
+  <p class="muted">Three quick steps to see where your money goes.</p>
+  <ol class="steps">
+    <li class="income-step" id="income-step"><span id="step1-badge">1</span><div><b>Enter your monthly income</b><br>
+      <span class="muted small">We divide it for you: 50% needs, 30% wants, 20% savings.</span>
+      <div class="income-row"><input class="field" id="ob-income" type="number" inputmode="numeric" min="1000" step="500" placeholder="Monthly take-home ₹" aria-label="Monthly take-home income"></div>
+      <div id="ob-split" hidden></div></div></li>
+    <li><span>2</span><div><b>Add your first expense</b><br><span class="muted small">Enter an amount, then tap a category.</span></div><a class="btn small primary" href="/add">Add</a></li>
+    <li><span>3</span><div><b>Or import a statement</b><br><span class="muted small">Bank or UPI CSV, PDF or screenshot.</span></div><a class="btn small" href="/import">Import</a></li>
+  </ol>
+</section>
+
+<div id="dash">
+  <section class="kpis" aria-label="This month">
+    <div class="card kpi">
+      <div class="kh">{{ i('arrow-up-right') }}<span id="k1-label">Spent this month</span><span class="badge" id="k1-badge" hidden></span></div>
+      <div class="kv neg" id="k1-v">…</div>
+      <div class="ks" id="k1-s"></div>
+      <div class="kbar" aria-hidden="true"><i id="k1-bar" style="width:0"></i></div>
+    </div>
+    <div class="card kpi">
+      <div class="kh">{{ i('wallet') }}<span id="k2-label">Left to spend</span><span class="badge" id="k2-badge"></span></div>
+      <div class="kv" id="k2-v">…</div>
+      <div class="ks" id="k2-s"></div>
+      <div class="kf"><span id="k2-f1"></span><b id="k2-f2"></b></div>
+    </div>
+    <div class="card kpi">
+      <div class="kh">{{ i('trending') }}<span>Month-end</span><span class="badge" id="k3-badge"></span></div>
+      <div class="kv" id="k3-v">…</div>
+      <div class="ks" id="k3-s"></div>
+      <div class="kf"><span>At your current pace</span><b id="k3-f"></b></div>
+    </div>
+    <a class="card kpi" href="/insights#nw-row">
+      <div class="kh">{{ i('heart-pulse') }}<span>Health</span><span class="badge" id="k4-badge"></span></div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="ring-mini" id="k4-ring"></div>
+        <div class="kv" id="k4-v">…</div>
+      </div>
+      <div class="kf"><span id="k4-f" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Working it out…</span></div>
+    </a>
   </section>
-  <section class="card hero" id="hero" aria-label="Budget summary"></section>
-  <section class="alerts" id="alerts" aria-label="Alerts"></section>
-  <a class="alert flag-alert" id="flag-alert" href="/insights#flags-card" hidden></a>
 
-  <section class="card weekly card-tight" id="weekly" aria-label="Weekly check-in" hidden>
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="flex:1">This week</b><span class="pill" id="weekly-engine"></span></div>
-    <p id="weekly-text"></p>
-  </section>
+  <div class="dash-grid">
+    <div class="dash-col">
+      <section class="card c-chart" aria-label="Spending pace">
+        <div class="card-h">
+          <div><h2>Spending pace</h2><p>Daily spending against your daily budget</p></div>
+          <div class="segmented" id="range" role="group" aria-label="Chart range"><button aria-pressed="true" data-r="week">This week</button><button aria-pressed="false" data-r="month">This month</button></div>
+        </div>
+        <div class="strip">
+          <div><span class="k">Today's spend</span><span class="v" id="st-today">…</span><span class="s" id="st-today-s"></span></div>
+          <div><span class="k">7-day average</span><span class="v" id="st-avg">…</span><span class="s" id="st-avg-s"></span></div>
+          <div><span class="k">Forecast month-end</span><span class="v" id="st-fc">…</span><span class="s" id="st-fc-s"></span></div>
+        </div>
+        <div class="chart-key"><span><i class="ck-n"></i>Spent</span><span><i class="ck-t"></i>Today</span><span><i class="ck-h"></i>Over the daily budget</span><span><i class="ck-c"></i>Daily budget</span></div>
+        <div class="bars2" id="chart" role="img" aria-label="Daily spending chart"></div>
+        <div class="xlab" id="chart-x"></div>
+        <div class="cat-pills" id="cat-pills"></div>
+      </section>
 
-  <a class="quick-add" href="/add"><span>Add an expense</span><span aria-hidden="true">＋</span></a>
+      <section class="card c-recent" aria-label="Recent expenses">
+        <div class="card-h">
+          <div><h2>Recent activity</h2><p>Your latest expenses, newest first</p></div>
+          <div class="segmented" id="tx-filter" role="group" aria-label="Filter by category"></div>
+        </div>
+        <div class="txs" id="recent"></div>
+        <div class="card-foot"><span id="recent-count"></span><a href="/expenses">View all expenses {{ i('arrow-right') }}</a></div>
+      </section>
+    </div>
 
-  <section id="top-sec">
-    <div class="section-title">Top categories</div>
-    <div class="list" id="top"></div>
-    <p style="text-align:right;padding:8px 16px 0"><a href="/insights">See all insights ›</a></p>
-  </section>
+    <div class="dash-col">
+      <section class="card c-pacing" aria-label="Monthly pacing">
+        <div class="card-h" style="margin-bottom:8px;align-items:center"><h2>{{ i('pie') }}Monthly pacing</h2><span class="badge" id="pace-month"></span></div>
+        <div class="pace-nums">
+          <div><span class="k">Spent so far</span><div class="v" id="pace-spent">…</div></div>
+          <div class="lim"><span class="k">Monthly budget</span><span id="pace-limit">…</span></div>
+        </div>
+        <div class="seg-top"><b id="pace-pct"></b><span id="pace-days"></span></div>
+        <div class="seg-bar" id="pace-bar" aria-hidden="true"></div>
+        <div class="seg-bot"><span>₹0</span><b id="pace-left"></b><span id="pace-max"></span></div>
+        <div class="seg-key"><span><i class="k-n"></i>Needs</span><span><i class="k-w"></i>Wants</span><span><i class="k-o"></i>Over budget</span></div>
+        <div class="note" id="pace-note" hidden></div>
+        <div id="alerts" class="mini-alerts" style="margin-top:10px"></div>
+      </section>
 
-  <section id="recent-sec">
-    <div class="section-title">Recent</div>
-    <div class="list" id="recent"></div>
-    <p style="text-align:right;padding:8px 16px 0"><a href="/expenses">All expenses ›</a></p>
-  </section>
+      <details class="card unusual c-unusual" id="unusual">
+        <summary>
+          <span class="uic">{{ i('search') }}</span>
+          <span class="ut"><b>Unusual spending <span class="badge bad" id="un-count" style="margin-left:4px">…</span></b><span id="un-top">Checking the last 30 days…</span></span>
+          <svg class="chev ico" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+        </summary>
+        <div class="ubody" id="un-body"></div>
+      </details>
 
-  <section id="goals-sec" hidden>
-    <div class="section-title">Savings goals</div>
-    <div class="list" id="goals"></div>
-  </section>
+      <section class="card insight c-insight" id="insight" aria-label="Weekly check-in" hidden>
+        <div class="card-h">
+          <h2><span class="ai-badge">{{ i('sparkles') }}</span>FinNex check-in <span class="pill" id="in-engine"></span></h2>
+          <button class="icon-btn" id="in-close" aria-label="Hide check-in">{{ i('x') }}</button>
+        </div>
+        <p id="in-text"></p>
+        <div class="card-foot"><a href="/insights">See your insights {{ i('arrow-right') }}</a><span>This week</span></div>
+      </section>
 
-  <section>
-    <div class="section-title">Plan</div>
-    <div class="list"><a class="li" href="/budgets" style="color:inherit">
-      <span class="icon" style="background:color-mix(in srgb,#007aff 16%,transparent)">🎯</span>
-      <span class="txt"><span class="t">Budgets, goals &amp; recurring bills</span><span class="s">AI-suggested limits, savings plans, monthly bills</span></span><span class="muted">›</span></a>
-      <a class="li" href="/import" style="color:inherit">
-      <span class="icon" style="background:color-mix(in srgb,#34c759 16%,transparent)">📄</span>
-      <span class="txt"><span class="t">Import a statement</span><span class="s">Bank or UPI CSV, PDF or screenshot</span></span><span class="muted">›</span></a>
-      <a class="li" href="/assistant?mode=learn" style="color:inherit">
-      <span class="icon" style="background:color-mix(in srgb,#af52de 16%,transparent)">🎓</span>
-      <span class="txt"><span class="t">Learn money basics</span><span class="s">Emergency funds, compound interest, credit scores, safe UPI</span></span><span class="muted">›</span></a></div>
-  </section>
-  <p class="foot">General budgeting help and financial education only. Not personalised investment or financial advice. Prototype uses dummy data.</p>
+      <section class="card c-bills" aria-label="Upcoming bills">
+        <div class="card-h" style="align-items:center"><h2>{{ i('clock') }}Upcoming bills</h2><span class="badge">Next 30 days</span></div>
+        <div class="bills" id="bills"></div>
+        <a class="btn wide-btn" href="/budgets#rec-form">{{ i('plus') }}Add a recurring bill</a>
+      </section>
+
+      <a class="card goal-badge c-goal" href="/budgets" id="goal-card">
+        <div class="ring-mini" id="goal-ring"></div>
+        <div class="txt"><b id="goal-name">Savings goal</b><span id="goal-sub">Loading…</span></div>
+        {{ i('target') }}
+      </a>
+    </div>
+  </div>
+  <p class="foot" style="margin-top:20px">General budgeting help and financial education only. Not personalised investment or financial advice. Prototype uses dummy data.</p>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='home.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='home.js', v=asset_v) }}"></script>{% endblock %}

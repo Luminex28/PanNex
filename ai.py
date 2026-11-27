@@ -120,7 +120,7 @@ GLOSSARY = {  # offline answers for the most common questions (used without a Ge
     "stock": ("A share (stock) is a small piece of ownership in a company. Its price moves with how the company does and with market mood, "
               "so it can rise or fall a lot in the short term. Spreading money across many companies (diversification) lowers the risk of one going badly."),
     "budget rule": ("The 50/30/20 rule is a simple starting budget: about 50% of take-home pay for needs (rent, groceries, bills), 30% for wants "
-                    "(eating out, shopping, entertainment) and 20% for savings. BudgetBuddy's Insights page shows your own needs-vs-wants split."),
+                    "(eating out, shopping, entertainment) and 20% for savings. FinNex's Insights page shows your own needs-vs-wants split."),
     "50/30/20": None,
     "interest": ("Interest is the price of money: you earn it when you save (a savings account or FD pays you) and you pay it when you borrow. "
                  "Simple interest is paid only on the original amount; compound interest is paid on the growing total, so it adds up faster."),
@@ -646,6 +646,35 @@ def _up100(x):
     return int(math.ceil(x / 100.0) * 100) if x > 0 else 0
 
 
+# Share of each half that a typical student or young earner spends per category (weights, normalised below).
+_NEED_WEIGHTS = {"Bills & Utilities": 40, "Groceries": 25, "Transport": 15, "Education": 10, "Health": 10}
+_WANT_WEIGHTS = {"Food & Dining": 40, "Shopping": 25, "Entertainment": 20, "Other": 15}
+NEEDS_SHARE, WANTS_SHARE = 0.50, 0.30  # the remaining 20% is savings
+
+
+def split_income(income):
+    """Divide a monthly income into a limit per category with the 50/30/20 guide: 50% needs, 30% wants, 20% savings.
+    Custom categories get a small share of their half. Limits round down to ₹100 so the total never exceeds the plan."""
+    income = float(income or 0)
+    if income <= 0:
+        return None
+    groups = {"need": {}, "want": {}}
+    for c in db.user_categories():
+        kind = analytics.need_or_want(c)
+        weights = _NEED_WEIGHTS if kind == "need" else _WANT_WEIGHTS
+        groups[kind][c] = weights.get(c, 8)
+    rows = []
+    for kind, share in (("need", NEEDS_SHARE), ("want", WANTS_SHARE)):
+        pot, total_w = income * share, sum(groups[kind].values())
+        for c, w in groups[kind].items():
+            limit = int(pot * w / total_w // 100 * 100)
+            rows.append({"category": c, "kind": kind, "limit": limit, "pct": round(limit / income * 100, 1)})
+    needs = sum(r["limit"] for r in rows if r["kind"] == "need")
+    wants = sum(r["limit"] for r in rows if r["kind"] == "want")
+    return {"income": round(income), "needs": needs, "wants": wants, "savings": round(income - needs - wants),
+            "categories": rows}
+
+
 def budget_baseline(income=None):
     """Deterministic proposal from up to 3 months of history: needs kept at their average (+5% headroom),
     wants trimmed 10%, and if income is known, wants trimmed further so about 20% of income is saved."""
@@ -688,8 +717,20 @@ def suggest_budget(income=None):
     """Returns ({"categories": [...], "total", "income", "savings", "savings_pct", "summary", "months"}, source)."""
     base, hist = budget_baseline(income)
     months = len(hist)
-    if not months:
-        return None, None
+    if not months:  # nothing logged yet: divide the income instead of reading history
+        split = split_income(income)
+        if not split:
+            return None, None
+        cats = [{"category": r["category"], "kind": r["kind"], "limit": r["limit"], "avg": 0, "change_pct": None,
+                 "reason": (f"A {r['kind']}: about {round(r['pct'])}% of your income, from the "
+                            f"{'50% for needs' if r['kind'] == 'need' else '30% for wants'} in the 50/30/20 guide.")}
+                for r in split["categories"]]
+        total = split["needs"] + split["wants"]
+        return {"categories": cats, "total": total, "avg_total": 0, "income": split["income"], "months": [],
+                "savings": split["savings"], "savings_pct": round(split["savings"] / split["income"] * 100),
+                "summary": (f"No spending history yet, so this divides your ₹{split['income']:,} income with the 50/30/20 guide: "
+                            f"₹{split['needs']:,} for needs, ₹{split['wants']:,} for wants and ₹{split['savings']:,} to save. "
+                            "Once you log a few weeks, suggestions will use your real spending.")}, "rules"
     rows = {c: {**v, "reason": _baseline_reason(c, v, months)} for c, v in base.items()}
     source = "rules"
     summary = None

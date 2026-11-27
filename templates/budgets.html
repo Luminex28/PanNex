@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <header class="head">
-  <a href="/" aria-label="Back to overview" style="font-size:28px;line-height:1;padding-right:4px">‹</a>
+  <a href="/" aria-label="Back to dashboard" style="font-size:28px;line-height:1;padding-right:4px">‹</a>
   <div class="titles"><h1 class="large-title">Plan</h1><p class="subtitle" id="total"></p></div>
 </header>
 <div class="stack">
@@ -13,7 +13,7 @@
     </div>
     <div class="formrow" style="margin-top:14px;align-items:center">
       <input class="field" id="income" type="number" inputmode="numeric" min="0" step="1000" placeholder="Monthly take-home income ₹" aria-label="Monthly take-home income">
-      <button class="btn primary" id="suggest">✨ Suggest my budget</button>
+      <button class="btn primary" id="suggest"><svg class="ico" aria-hidden="true"><use href="#i-sparkles"/></svg> Suggest my budget</button>
     </div>
     <div id="sg-out" hidden style="margin-top:16px">
       <p id="sg-summary"></p>
@@ -67,4 +67,4 @@
     <a class="li" href="/account" style="color:inherit"><span class="txt"><span class="t">Account settings</span><span class="s">Profile, password, export, sign out</span></span><span class="muted">›</span></a></div></section>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='budgets.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='budgets.js', v=asset_v) }}"></script>{% endblock %}

@@ -3,23 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FBF9F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B1510" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>{{ title }} · BudgetBuddy</title>
+<title>{{ title }} · FinNex</title>
+<link rel="icon" href="{{ url_for('static', filename='logo.svg') }}" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}">
-<meta name="apple-mobile-web-app-title" content="BudgetBuddy">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<meta name="apple-mobile-web-app-title" content="FinNex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=asset_v) }}">
 </head>
 <body class="{% block bodyclass %}{% endblock %}">
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></symbol>
-  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20V12M12 20V5M19 20v-9"/></symbol>
-  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
-  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5z"/></symbol>
-</svg>
+{% include "_icons.html" %}
+
+{% set nav_icons = {'home': 'i-home', 'insights': 'i-chart', 'add': 'i-plus', 'expenses': 'i-list', 'assistant': 'i-chat'} %}
+{% if tabs %}
+<aside class="sidebar" aria-label="Sidebar">
+  <a class="logo" href="/">{% include "_logo.html" %}<span><span class="logo-word">Fin<span class="nex">Nex</span></span><span class="logo-sub">Money, made clear</span></span></a>
+  <nav class="side-nav" aria-label="Main">
+    {% for key, href, label, icon in tabs %}
+    <a class="side-link" href="{{ href }}" {% if key == page %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#{{ icon }}"/></svg><span>{{ 'Add expense' if key == 'add' else label }}</span></a>
+    {% endfor %}
+    <span class="side-label">Plan</span>
+    <a class="side-link" href="/budgets" {% if page == 'budgets' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-target"/></svg><span>Budgets &amp; goals</span></a>
+    <a class="side-link" href="/import" {% if page == 'import' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-upload"/></svg><span>Import statement</span></a>
+    <a class="side-link" href="/report"><svg aria-hidden="true"><use href="#i-print"/></svg><span>Monthly report</span></a>
+  </nav>
+  <a class="side-user" href="/account" {% if page == 'account' %}aria-current="page"{% endif %}>
+    <span class="av">{% if avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</span>
+    <span class="who"><b>{{ user_name }}</b><span>{{ user_sub }}</span></span>
+    <svg class="ico" aria-hidden="true" style="color:var(--label2)"><use href="#i-chevron"/></svg>
+  </a>
+  <p class="side-foot">General budgeting help only, not investment advice. Prototype uses dummy data.</p>
+</aside>
+
+<header class="topbar">
+  <a class="logo" href="/" aria-label="FinNex home">{% include "_logo.html" %}<span class="logo-word">Fin<span class="nex">Nex</span></span></a>
+  <form class="top-search" action="/expenses" role="search">
+    <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+    <input type="search" name="q" placeholder="Search this month's expenses…" aria-label="Search expenses" autocomplete="off">
+  </form>
+  <span class="spacer"></span>
+  <span class="pill top-pill {{ 'live' if ai_live else '' }}" title="{{ 'Gemini key detected' if ai_live else 'No GEMINI_API_KEY set: using built-in rules' }}">{{ 'Gemini on' if ai_live else 'Rules mode' }}</span>
+  <a class="avatar" href="/account" aria-label="Account" title="{{ user_name }}">{% if avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</a>
+</header>
+{% endif %}
+<main>{% block content %}{% endblock %}</main>
 
 {% if tabs %}<nav class="tabbar" aria-label="Main">
   {% for key, href, label, icon in tabs %}
@@ -30,13 +62,10 @@
   {% endfor %}
 </nav>{% endif %}
 
-{% if tabs and avatar %}<a class="avatar" href="/account" aria-label="Account" title="Account">{{ avatar }}</a>{% endif %}
-<main>{% block content %}{% endblock %}</main>
-
-<div id="toast" role="status" aria-live="polite"><span class="dot">✓</span><span class="msg"></span><button class="link-btn" hidden></button></div>
+<div id="toast" role="status" aria-live="polite"><span class="dot"><svg class="ico"><use href="#i-check"/></svg></span><span class="msg"></span><button class="link-btn" hidden></button></div>
 
 <script>window.CATEGORIES = {{ categories|tojson }}; window.CATEGORY_META = {{ (category_meta or {})|tojson }}; window.AI_LIVE = {{ ai_live|tojson }};</script>
-<script src="{{ url_for('static', filename='common.js') }}"></script>
+<script src="{{ url_for('static', filename='common.js', v=asset_v) }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

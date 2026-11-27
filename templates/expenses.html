@@ -26,4 +26,4 @@
   </div>
 </form></dialog>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='expenses.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='expenses.js', v=asset_v) }}"></script>{% endblock %}

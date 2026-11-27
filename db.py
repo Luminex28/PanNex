@@ -1,4 +1,4 @@
-"""Storage for BudgetBuddy: SQLite by default, PostgreSQL when DATABASE_URL is set.
+"""Storage for FinNex: SQLite by default, PostgreSQL when DATABASE_URL is set.
 
 Every row belongs to a user. The current user is held in a context variable that the web layer sets
 per request (db.set_user), so query helpers stay free of user-id plumbing and cannot forget the filter.
@@ -42,8 +42,15 @@ DEFAULT_BUDGETS = {
 }
 
 # Choices offered for custom categories (kept to fixed lists so nothing arbitrary is stored or rendered)
-ICONS = ["🐶", "🏠", "✈️", "🎁", "☕", "🍺", "🎮", "🏋️", "💄", "👶", "🚗", "📱", "🧾", "🎓", "🛠️", "💼", "🌱", "🎵", "📚", "💊", "🍕", "⛽", "🧸", "💰"]
-COLORS = ["#ff9500", "#34c759", "#007aff", "#ff2d55", "#ffb400", "#af52de", "#5856d6", "#00c7be", "#a2845e", "#8e8e93"]
+ICONS = ["paw", "home", "plane", "gift", "coffee", "glass", "gamepad", "dumbbell", "sparkles", "baby", "car", "phone",
+         "receipt", "grad", "wrench", "briefcase", "sprout", "music", "book", "pill", "pizza", "fuel", "puzzle", "wallet"]
+COLORS = ["#059669", "#166534", "#0D9488", "#0284C7", "#4F46E5", "#7C3AED", "#DC2626", "#991B1B", "#65A30D", "#64748B"]
+# Categories saved before the switch to line icons stored an emoji and an older colour: show them with the new set.
+_LEGACY_ICONS = dict(zip(["🐶", "🏠", "✈️", "🎁", "☕", "🍺", "🎮", "🏋️", "💄", "👶", "🚗", "📱", "🧾", "🎓", "🛠️", "💼",
+                          "🌱", "🎵", "📚", "💊", "🍕", "⛽", "🧸", "💰"], ICONS))
+_LEGACY_COLORS = dict(zip(["#ff9500", "#34c759", "#007aff", "#ff2d55", "#ffb400", "#af52de", "#5856d6", "#00c7be", "#a2845e", "#8e8e93"],
+                          ["#059669", "#166534", "#0284C7", "#DC2626", "#65A30D", "#7C3AED", "#4F46E5", "#0D9488", "#64748B", "#64748B"]))
+_LEGACY_COLORS.update({"#DB2777": "#DC2626", "#E11D48": "#991B1B"})  # pinks from the first green palette
 MAX_CUSTOM_CATEGORIES = 20
 _user = contextvars.ContextVar("bb_user_id", default=None)
 
@@ -278,8 +285,13 @@ def init_db():
         # Columns added after the first release: add them to existing databases
         if IS_PG:
             c.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS monthly_income DOUBLE PRECISION")
-        elif "monthly_income" not in [r["name"] for r in c.execute("PRAGMA table_info(users)").fetchall()]:
-            c.execute("ALTER TABLE users ADD COLUMN monthly_income DOUBLE PRECISION")
+            c.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT")
+        else:
+            have = [r["name"] for r in c.execute("PRAGMA table_info(users)").fetchall()]
+            if "monthly_income" not in have:
+                c.execute("ALTER TABLE users ADD COLUMN monthly_income DOUBLE PRECISION")
+            if "name" not in have:
+                c.execute("ALTER TABLE users ADD COLUMN name TEXT")
 
 
 # ---------------- users ----------------
@@ -287,11 +299,11 @@ def _new_token():
     return secrets.token_hex(16)
 
 
-def create_user(email=None, password_hash=None, is_guest=False):
+def create_user(email=None, password_hash=None, is_guest=False, name=None):
     """Create a user with default budgets; guests also get ~2 months of dummy expenses."""
     with conn() as c:
-        user_id = c.insert("INSERT INTO users(email, password_hash, is_guest, voice_token, created_at, monthly_income) VALUES (?,?,?,?,?,?)",
-                           (email, password_hash, 1 if is_guest else 0, _new_token(), _now(), DEMO_INCOME if is_guest else None))
+        user_id = c.insert("INSERT INTO users(email, password_hash, is_guest, voice_token, created_at, monthly_income, name) VALUES (?,?,?,?,?,?,?)",
+                           (email, password_hash, 1 if is_guest else 0, _new_token(), _now(), DEMO_INCOME if is_guest else None, name))
         c.many("INSERT INTO budgets(user_id, category, monthly_limit) VALUES (?,?,?)",
                [(user_id, k, v) for k, v in DEFAULT_BUDGETS.items()])
         if is_guest:
@@ -314,9 +326,15 @@ def get_user_by_email(email):
         return _user_row(c.execute("SELECT * FROM users WHERE email=?", (email,)))
 
 
-def upgrade_guest(user_id, email, password_hash):
+def upgrade_guest(user_id, email, password_hash, name=None):
     with conn() as c:
-        c.execute("UPDATE users SET email=?, password_hash=?, is_guest=0 WHERE id=? AND is_guest=1", (email, password_hash, user_id))
+        c.execute("UPDATE users SET email=?, password_hash=?, is_guest=0, name=? WHERE id=? AND is_guest=1",
+                  (email, password_hash, name, user_id))
+
+
+def set_name(user_id, name):
+    with conn() as c:
+        c.execute("UPDATE users SET name=? WHERE id=?", (name, user_id))
 
 
 # ---------------- password reset ----------------
@@ -591,7 +609,11 @@ def delete_goal(gid):
 # ---------------- categories (9 built-in + the user's own) ----------------
 def list_custom_categories():
     with conn() as c:
-        return _rows(c.execute("SELECT name, icon, color FROM categories WHERE user_id=? ORDER BY id", (uid(),)))
+        rows = _rows(c.execute("SELECT name, icon, color FROM categories WHERE user_id=? ORDER BY id", (uid(),)))
+    for r in rows:
+        r["icon"] = _LEGACY_ICONS.get(r["icon"], r["icon"]) if r["icon"] in _LEGACY_ICONS or r["icon"] in ICONS else "dots"
+        r["color"] = _LEGACY_COLORS.get(r["color"], r["color"])
+    return rows
 
 
 def user_categories():

@@ -3,7 +3,7 @@ const DISC = "Educational information only, not personalised financial advice.";
 function bubble(text, who, engine, kind) {
   const b = document.createElement("div"); b.className = "bubble " + who + (kind === "learn" ? " learn" : "");
   b.textContent = kind === "learn" ? text.replace(DISC, "").trim() : text;
-  if (kind === "learn") { const d = document.createElement("span"); d.className = "disc"; d.textContent = "🎓 " + DISC; b.appendChild(d); }
+  if (kind === "learn") { const d = document.createElement("span"); d.className = "disc"; d.innerHTML = ico("grad") + " " + esc(DISC); b.appendChild(d); }
   if (engine) {
     const s = document.createElement("span"); s.className = "src";
     s.textContent = engineLabel(engine) + (kind === "learn" ? " · Learn" : kind === "declined" ? " · Guardrail" : "");

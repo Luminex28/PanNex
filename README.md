@@ -1,4 +1,4 @@
-# BudgetBuddy — AI-Powered Personal Finance & Budgeting Assistant
+# FinNex (formerly BudgetBuddy) — AI-Powered Personal Finance & Budgeting Assistant
 
 Capstone prototype (Problem Statement 3). Flask + SQLite web app with Gemini (Google AI Studio) for
 categorisation, insights and Q&A, and the browser's built-in speech recognition for voice expense logging and questions.
@@ -35,11 +35,11 @@ Try it as a judge: **Try the demo** → **Add → Import a bank or UPI statement
 | Feature | Where |
 |---|---|
 | Several expenses in one sentence ("coffee 80 and lunch 200") | `ai.parse_expenses`, Add page |
-| Savings goals ("save 10000 by March") | Plan page, Overview, `/api/goals` |
+| Savings goals ("save 10000 by March") | Plan page, Dashboard, `/api/goals` |
 | Recurring bills (posted once a month) | Plan page, `/api/recurring` |
 | Edit an expense, export CSV | Expenses page, `PUT /api/expenses/<id>`, `/api/export.csv` |
 | What-if ("what if I cut Food by 15%?") | Insights page slider, chat, `/api/what-if` (numbers computed in code) |
-| Weekly check-in | Overview, `/api/weekly` |
+| Weekly check-in | Dashboard, `/api/weekly` |
 | Install on phone (PWA) | `manifest.webmanifest`, `sw.js` (open in Chrome/Safari, "Add to Home Screen") |
 | Accounts (email + password), demo mode, per-user data | `/login`, `/api/auth/*`, `users` table |
 | Rate limiting | `RATE_LIMIT_PER_MIN`, `AUTH_RATE_LIMIT_PER_MIN` in `.env` |
