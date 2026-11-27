@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block bodyclass %}report-page{% endblock %}
+{% block content %}
+<div class="report-bar no-print">
+  <a href="/insights" class="btn small">‹ Back</a>
+  <span style="flex:1"></span>
+  <a class="btn small" href="/report?month={{ prev_month }}" aria-label="Previous month">‹</a>
+  <a class="btn small" href="/report?month={{ next_month }}" aria-label="Next month" {% if not next_month %}hidden{% endif %}>›</a>
+  <button class="btn small primary" onclick="window.print()">Download PDF</button>
+</div>
+<p class="muted small no-print" style="text-align:right;margin:-6px 0 14px">“Download PDF” opens the print dialog: choose <b>Save as PDF</b>.</p>
+
+<article class="report">
+  <header class="rep-head">
+    <div><div class="rep-brand">BudgetBuddy</div><h1>Monthly report · {{ month_label }}</h1>
+      <p class="muted small">Generated {{ generated }}{% if s.is_current %} · month in progress ({{ s.days_elapsed }} of {{ s.days_in_month }} days){% endif %}</p></div>
+    {% if health %}<div class="rep-score"><b>{{ health.score }}</b><span>/100</span><div>{{ health.grade }}</div></div>{% endif %}
+  </header>
+
+  {% if not s.txn_count %}
+  <p class="muted" style="padding:24px 0">No expenses were logged in {{ month_label }}.</p>
+  {% else %}
+  <section class="rep-kpis">
+    <div><span>Spent</span><b>₹{{ "{:,}".format(s.total_spent) }}</b></div>
+    <div><span>Budget</span><b>₹{{ "{:,}".format(s.budget_total) }}</b></div>
+    <div><span>{{ 'Left' if s.remaining >= 0 else 'Over by' }}</span><b class="{{ 'bad' if s.remaining < 0 }}">₹{{ "{:,}".format(s.remaining|abs) }}</b></div>
+    {% if s.is_current %}<div><span>Projected</span><b>₹{{ "{:,}".format(s.projected) }}</b></div>{% endif %}
+    {% if income %}<div><span>Income</span><b>₹{{ "{:,}".format(income|round|int) }}</b></div>{% endif %}
+    <div><span>Expenses</span><b>{{ s.txn_count }}</b></div>
+  </section>
+  {% if s.change_vs_last_month_pct is not none %}<p class="small">Spending is {{ 'up' if s.change_vs_last_month_pct > 0 else 'down' }} {{ s.change_vs_last_month_pct|abs }}% on the same point last month (₹{{ "{:,}".format(s.prev_month_total) }} spent in all of last month).</p>{% endif %}
+
+  <h2>Spending by category</h2>
+  <table class="rep-table">
+    <thead><tr><th>Category</th><th class="num">Spent</th><th class="num">Budget</th><th class="num">Used</th><th style="width:30%"></th></tr></thead>
+    <tbody>
+    {% for c in top if c.spent > 0 %}
+      <tr><td>{{ c.category }}</td><td class="num">₹{{ "{:,}".format(c.spent) }}</td><td class="num">{{ '₹{:,}'.format(c.budget) if c.budget else '–' }}</td>
+        <td class="num {{ 'bad' if c.status == 'over' }}">{{ (c.pct ~ '%') if c.pct is not none else '–' }}</td>
+        <td><div class="rep-bar"><i class="{{ c.status }}" style="width:{{ [c.pct or 0, 100]|min }}%"></i></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="rep-2col">
+    <section>
+      <h2>Needs vs wants</h2>
+      {% set t = nw.total or 1 %}
+      <div class="split"><div class="need" style="width:{{ nw.needs / t * 100 }}%"></div><div class="want" style="width:{{ nw.wants / t * 100 }}%"></div></div>
+      <p class="small">Needs ₹{{ "{:,}".format(nw.needs) }} · Wants ₹{{ "{:,}".format(nw.wants) }} ({{ nw.wants_pct }}%)</p>
+      {% if nw.guideline %}<p class="small muted">50/30/20 guide for ₹{{ "{:,}".format(income|round|int) }} income: needs ≤ ₹{{ "{:,}".format(nw.guideline.needs) }}, wants ≤ ₹{{ "{:,}".format(nw.guideline.wants) }}, savings ≥ ₹{{ "{:,}".format(nw.guideline.savings) }}.</p>{% endif %}
+    </section>
+    <section>
+      <h2>Highlights</h2>
+      <ul class="rep-list">{% for i in insights.insights %}<li>{{ i }}</li>{% endfor %}</ul>
+    </section>
+  </div>
+
+  <h2>Unusual spending ({{ flags|length }})</h2>
+  {% if flags %}
+  <ul class="rep-flags">{% for f in flags %}<li><b>{{ f.title }}</b><br><span class="small">{{ f.why }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="small muted">Nothing unusual this month.</p>{% endif %}
+
+  {% if health %}
+  <h2>Financial health score: {{ health.score }}/100 ({{ health.grade }})</h2>
+  <table class="rep-table">
+    <tbody>{% for p in health.parts %}<tr><td style="width:28%"><b>{{ p.name }}</b></td><td class="num" style="width:10%">{{ p.points }}/{{ p.max }}</td><td class="small">{{ p.why }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="small"><b>{{ health.focus }}</b></p>
+  {% endif %}
+
+  {% if goals %}
+  <h2>Savings goals</h2>
+  <table class="rep-table"><tbody>{% for g in goals %}<tr><td>{{ g.name }}</td><td class="num">₹{{ "{:,}".format(g.saved|round|int) }} of ₹{{ "{:,}".format(g.target|round|int) }}</td><td class="num">{{ g.pct }}%</td>
+    <td class="small">{{ 'Reached' if g.done else ('about ₹{:,}/month needed'.format(g.monthly_needed) if g.monthly_needed else '') }}</td></tr>{% endfor %}</tbody></table>
+  {% endif %}
+
+  <h2>Suggestions</h2>
+  <ul class="rep-list">{% for t in insights.tips %}<li>{{ t }}</li>{% endfor %}</ul>
+  {% endif %}
+  <p class="foot">General budgeting information only, not investment or financial advice. Figures are computed from the expenses you logged.</p>
+</article>
+{% endblock %}

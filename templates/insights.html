@@ -23,6 +23,21 @@
       <div class="bars" id="bars"></div>
     </section>
   </div>
+  <section class="card" id="flags-card" aria-label="Unusual spending" hidden>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><b style="flex:1;font-size:19px">Unusual spending</b><span class="pill" id="flag-count"></span></div>
+    <p class="muted small">Last 30 days, compared with your own usual spending. Tap “Why?” on any item.</p>
+    <div class="list flush-list" id="flags" style="margin:8px -20px -8px"></div>
+  </section>
+  <div class="row2" id="nw-row" hidden>
+    <section class="card" aria-label="Needs and wants">
+      <div class="section-title" style="padding-left:0">Needs vs wants · this month</div>
+      <div id="nw"></div>
+    </section>
+    <section class="card" aria-label="Financial health score">
+      <div class="section-title" style="padding-left:0">Financial health</div>
+      <div id="health"><p class="muted">Scoring…</p></div>
+    </section>
+  </div>
   <section class="card" id="trend-card" aria-label="Month comparison">
     <div class="section-title" style="padding-left:0">Compared with last month</div>
     <div id="trend"></div>
@@ -40,6 +55,11 @@
       <button class="btn small" id="refresh">Refresh</button>
     </div>
     <div id="insights"><p class="muted">Analysing your spending…</p></div>
+  </section>
+  <section class="card card-tight" style="display:flex;align-items:center;gap:14px">
+    <span style="font-size:28px" aria-hidden="true">🧾</span>
+    <div style="flex:1"><b>Monthly report</b><div class="muted small">Summary, flags and health score on one page. Save it as a PDF.</div></div>
+    <a class="btn small primary" id="report-link" href="/report">Open</a>
   </section>
 </div>
 {% endblock %}

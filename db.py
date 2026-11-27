@@ -209,7 +209,8 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT,
     is_guest INTEGER NOT NULL DEFAULT 0,
     voice_token TEXT NOT NULL UNIQUE,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    monthly_income {_NUM}
 );
 CREATE TABLE IF NOT EXISTS password_resets (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -274,6 +275,11 @@ def init_db():
                 for t in ("expenses", "budgets", "recurring", "goals"):
                     c.execute(f"DROP TABLE IF EXISTS {t}")
         c.script(_SCHEMA)
+        # Columns added after the first release: add them to existing databases
+        if IS_PG:
+            c.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS monthly_income DOUBLE PRECISION")
+        elif "monthly_income" not in [r["name"] for r in c.execute("PRAGMA table_info(users)").fetchall()]:
+            c.execute("ALTER TABLE users ADD COLUMN monthly_income DOUBLE PRECISION")
 
 
 # ---------------- users ----------------
@@ -284,8 +290,8 @@ def _new_token():
 def create_user(email=None, password_hash=None, is_guest=False):
     """Create a user with default budgets; guests also get ~2 months of dummy expenses."""
     with conn() as c:
-        user_id = c.insert("INSERT INTO users(email, password_hash, is_guest, voice_token, created_at) VALUES (?,?,?,?,?)",
-                           (email, password_hash, 1 if is_guest else 0, _new_token(), _now()))
+        user_id = c.insert("INSERT INTO users(email, password_hash, is_guest, voice_token, created_at, monthly_income) VALUES (?,?,?,?,?,?)",
+                           (email, password_hash, 1 if is_guest else 0, _new_token(), _now(), DEMO_INCOME if is_guest else None))
         c.many("INSERT INTO budgets(user_id, category, monthly_limit) VALUES (?,?,?)",
                [(user_id, k, v) for k, v in DEFAULT_BUDGETS.items()])
         if is_guest:
@@ -349,6 +355,7 @@ def purge_old_guests(days=7):
 
 
 # ---------------- demo data ----------------
+DEMO_INCOME = 30000  # monthly take-home pay used for demo accounts
 # (description, category, min, max)
 _DEMO = [
     ("Lunch at canteen", "Food & Dining", 120, 260),
@@ -398,6 +405,20 @@ def seed_demo(c, user_id):
             dd = m_start.replace(day=day)
             if dd <= t:
                 rows.append((user_id, dd.isoformat(), amt, cat, desc, "demo", now))
+    # A few patterns worth flagging, so the "Unusual spending" panel has something to show in the demo
+    planted = [(1, 4200, "Shopping", "Myntra sneakers"),            # outlier against the usual Shopping spend
+               (2, 486, "Food & Dining", "Swiggy dinner"), (2, 486, "Food & Dining", "Swiggy dinner"),  # likely double charge
+               (10, 299, "Health", "Cult.fit membership")]       # a subscription, last month and this month
+    for back, amt, cat, desc in planted:
+        dd = t - timedelta(days=back)
+        if dd >= start:
+            rows.append((user_id, dd.isoformat(), amt, cat, desc, "demo", now))
+    if (t - timedelta(days=40)) >= start:
+        rows.append((user_id, (t - timedelta(days=40)).isoformat(), 299, "Health", "Cult.fit membership", "demo", now))
+    for back in range(0, 21, 3):                                  # small fees that add up
+        dd = t - timedelta(days=back)
+        if dd >= start:
+            rows.append((user_id, dd.isoformat(), rng.choice([25, 29, 35]), "Food & Dining", "Delivery & platform fee", "demo", now))
     c.many("INSERT INTO expenses(user_id, date, amount, category, description, source, created_at) VALUES (?,?,?,?,?,?,?)", rows)
     c.execute("INSERT INTO goals(user_id, name, target, saved, deadline, created_at) VALUES (?,?,?,?,?,?)",
               (user_id, "Emergency fund", 20000, 6500, (t.replace(day=1) + timedelta(days=200)).isoformat(), now))
@@ -421,6 +442,34 @@ def add_expense(amount, description, category, on_date=None, source="manual"):
         return c.insert(
             "INSERT INTO expenses(user_id, date, amount, category, description, source, created_at) VALUES (?,?,?,?,?,?,?)",
             (uid(), on_date, float(amount), category, description.strip()[:120], source, _now()))
+
+
+def add_expenses_bulk(items, source="statement"):
+    """Insert many expenses in one round trip. items: dicts with amount, description, category, date."""
+    now, u = _now(), uid()
+    with conn() as c:
+        c.many("INSERT INTO expenses(user_id, date, amount, category, description, source, created_at) VALUES (?,?,?,?,?,?,?)",
+               [(u, i["date"], float(i["amount"]), i["category"], i["description"].strip()[:120], source, now) for i in items])
+    return len(items)
+
+
+def rows_between(lo, hi):
+    """The current user's expenses with lo <= date <= hi (ISO strings), oldest first."""
+    with conn() as c:
+        return _rows(c.execute("SELECT * FROM expenses WHERE user_id=? AND date >= ? AND date <= ? ORDER BY date, id",
+                               (uid(), lo, hi)))
+
+
+# ---------------- income ----------------
+def get_income():
+    with conn() as c:
+        r = c.execute("SELECT monthly_income FROM users WHERE id=?", (uid(),)).fetchone()
+        return r["monthly_income"] if r and r["monthly_income"] else None
+
+
+def set_income(amount):
+    with conn() as c:
+        c.execute("UPDATE users SET monthly_income=? WHERE id=?", (float(amount) if amount else None, uid()))
 
 
 def delete_expense(expense_id):

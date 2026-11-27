@@ -1,4 +1,5 @@
 """AI-Powered Personal Finance & Budgeting Assistant — Flask app."""
+import calendar
 import csv
 import functools
 import hashlib
@@ -19,6 +20,7 @@ import ai
 import analytics
 import db
 import mailer
+import statement
 
 try:  # optional: load .env locally
     from dotenv import load_dotenv
@@ -44,7 +46,8 @@ def _secret_key():
 
 
 app.config.update(SECRET_KEY=_secret_key(), SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
-                  SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE") == "1", PERMANENT_SESSION_LIFETIME=timedelta(days=30))
+                  SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE") == "1", PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+                  MAX_CONTENT_LENGTH=statement.MAX_BYTES + 512 * 1024)
 db.init_db()
 
 
@@ -223,6 +226,31 @@ def page_account():
 @app.get("/budgets")
 def page_budgets():
     return _page("budgets", "budgets.html", "Plan")
+
+
+@app.get("/import")
+def page_import():
+    return _page("import", "import.html", "Import statement")
+
+
+@app.get("/report")
+def page_report():
+    """Printable monthly report (the browser's Save as PDF turns it into a PDF)."""
+    month = _month_arg() or analytics.month_key(db.today())
+    y, m = map(int, month.split("-"))
+    lo = date(y, m, 1)
+    hi = min(date(y, m, calendar.monthrange(y, m)[1]), db.today())
+    income = db.get_income()
+    s = analytics.summary(month)
+    ins = ai.insights_rules(s) if s["txn_count"] else {"insights": [], "tips": []}
+    return render_template("report.html", page="report", title=f"Report {month}", tabs=None, categories=db.user_categories(),
+                           category_meta=db.category_meta(), ai_live=ai.gemini_enabled(), s=s, month=month,
+                           month_label=lo.strftime("%B %Y"), flags=analytics.spending_flags(lo, hi) if s["txn_count"] else [],
+                           nw=analytics.needs_wants(lo, hi, income), health=analytics.health_score(income) if s["is_current"] else None,
+                           insights=ins, generated=db.today().strftime("%-d %B %Y"), income=income,
+                           top=s["categories"], goals=[_goal_view(x) for x in db.list_goals()],
+                           prev_month=analytics.prev_month_key(lo),
+                           next_month=None if s["is_current"] else analytics.month_key(lo + timedelta(days=32)))
 
 
 # ---------------- accounts ----------------
@@ -646,6 +674,99 @@ def api_set_budgets():
     return jsonify(db.get_budgets())
 
 
+# ---------------- statement import ----------------
+@app.post("/api/statement/parse")
+@rate_limited
+def api_statement_parse():
+    """Read an uploaded CSV / PDF / screenshot (or the built-in sample) and return rows for review. Nothing is saved yet."""
+    try:
+        if request.args.get("sample") == "1":
+            result = statement.parse_statement(statement.sample_csv().encode(), "sample_upi_statement.csv", "text/csv")
+        else:
+            f = request.files.get("file")
+            if not f:
+                return err("Choose a file to upload.")
+            result = statement.parse_statement(f.read(), f.filename or "", f.mimetype or "")
+    except statement.StatementError as e:
+        return err(str(e))
+    return jsonify(result)
+
+
+@app.get("/api/statement/sample.csv")
+def api_statement_sample():
+    return Response(statement.sample_csv(), mimetype="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="sample_upi_statement.csv"'})
+
+
+@app.post("/api/statement/import")
+def api_statement_import():
+    rows = (request.get_json(silent=True) or {}).get("rows")
+    if not isinstance(rows, list) or not rows:
+        return err("Nothing selected to import.")
+    if len(rows) > statement.MAX_ROWS:
+        return err(f"Import at most {statement.MAX_ROWS} rows at a time.")
+    clean = []
+    for n, r in enumerate(rows, 1):
+        if not isinstance(r, dict):
+            return err(f"Row {n} is not valid.")
+        v, e = _clean_expense(r)
+        if e:
+            return err(f"Row {n}: {e[0].get_json()['error']}")
+        if v["category"] not in db.user_categories():
+            v["category"] = ai.categorize_rules(v["description"])
+        clean.append(v)
+    n = db.add_expenses_bulk(clean, "statement")
+    return jsonify({"imported": n, "total": round(sum(v["amount"] for v in clean))}), 201
+
+
+# ---------------- unusual spending, needs/wants, health ----------------
+@app.get("/api/flags")
+def api_flags():
+    return jsonify({"flags": analytics.spending_flags(), "needs_wants": analytics.needs_wants(income=db.get_income())})
+
+
+@app.get("/api/health-score")
+def api_health_score():
+    return jsonify(analytics.health_score(db.get_income()))
+
+
+@app.get("/api/income")
+def api_get_income():
+    return jsonify({"income": db.get_income()})
+
+
+@app.put("/api/income")
+def api_set_income():
+    raw = (request.get_json(silent=True) or {}).get("income")
+    try:
+        v = float(raw or 0)
+    except (TypeError, ValueError):
+        return err("Income must be a number.")
+    if not math.isfinite(v) or not 0 <= v <= 100_000_000:
+        return err("Income must be between 0 and 10,00,00,000.")
+    db.set_income(v or None)
+    return jsonify({"income": db.get_income()})
+
+
+@app.get("/api/budget/suggest")
+@rate_limited
+def api_budget_suggest():
+    plan, engine = ai.suggest_budget(db.get_income())
+    if not plan:
+        return err("Log at least a week of spending first, so there is a pattern to plan from.")
+    return jsonify({**plan, "engine": engine})
+
+
+@app.get("/api/goals/<int:gid>/plan")
+@rate_limited
+def api_goal_plan(gid):
+    goal = next((x for x in db.list_goals() if x["id"] == gid), None)
+    if not goal:
+        return err("Goal not found.", 404)
+    plan, engine = ai.savings_plan(goal, db.get_income())
+    return jsonify({**plan, "engine": engine})
+
+
 # ---------------- AI ----------------
 @app.get("/api/insights")
 @rate_limited
@@ -676,11 +797,12 @@ def api_what_if():
 @app.post("/api/chat")
 @rate_limited
 def api_chat():
-    q = str((request.get_json(silent=True) or {}).get("question", "")).strip()
+    d = request.get_json(silent=True) or {}
+    q = str(d.get("question", "")).strip()
     if not q:
         return err("Ask me something about your budget.")
-    answer, engine = ai.chat(q[:500])
-    return jsonify({"answer": answer, "engine": engine})
+    answer, engine, kind = ai.chat(q[:500], mode="learn" if d.get("mode") == "learn" else "auto")
+    return jsonify({"answer": answer, "engine": engine, "kind": kind})
 
 
 @app.post("/api/reset-demo")

@@ -30,7 +30,8 @@ function goalHtml(g) {
   return `<div class="goal" data-g="${g.id}"><div class="top"><b>${esc(g.name)}</b><span class="amt">${inr(g.saved)} / ${inr(g.target)}</span></div>
     <div class="track"><div class="fill" style="width:${g.pct}%"></div></div>
     <div class="muted small">${sub}</div>
-    <div class="top" style="justify-content:flex-end"><button class="btn small" data-add>+ Add savings</button><button class="btn small danger" data-del aria-label="Delete goal">Delete</button></div></div>`;
+    <div class="plan-out" hidden></div>
+    <div class="top" style="justify-content:flex-end"><button class="btn small primary" data-plan>Savings plan</button><button class="btn small" data-add>+ Add savings</button><button class="btn small danger" data-del aria-label="Delete goal">Delete</button></div></div>`;
 }
 async function loadGoals() {
   const gs = await api("/api/goals");
@@ -40,6 +41,7 @@ $("#goals").addEventListener("click", async (e) => {
   const card = e.target.closest("[data-g]"); if (!card) return;
   const id = card.dataset.g;
   try {
+    if (e.target.closest("[data-plan]")) { return showPlan(card, id); }
     if (e.target.closest("[data-add]")) {
       const v = Number(prompt("How much did you put aside? (₹)"));
       if (v) { await api(`/api/goals/${id}/contribute`, { method: "POST", body: JSON.stringify({ amount: v }) }); toast("Savings added", { ms: 1500 }); }
@@ -116,3 +118,59 @@ $("#custom-cats").addEventListener("click", async (e) => {
   catch (err) { toast(err.message, { kind: "bad" }); }
 });
 loadCategories();
+
+// ---------- AI: suggested budget ----------
+let suggestion = null;
+api("/api/income").then((r) => { if (r.income) $("#income").value = Math.round(r.income); });
+async function saveIncome() {
+  const v = Number($("#income").value) || 0;
+  await api("/api/income", { method: "PUT", body: JSON.stringify({ income: v }) });
+}
+$("#income").addEventListener("change", () => saveIncome().catch((e) => toast(e.message, { kind: "bad" })));
+$("#suggest").onclick = async () => {
+  const b = $("#suggest"); b.disabled = true; b.textContent = "Thinking…";
+  try {
+    await saveIncome();
+    suggestion = await api("/api/budget/suggest");
+    $("#sg-engine").hidden = false; $("#sg-engine").textContent = engineLabel(suggestion.engine);
+    $("#sg-engine").className = "pill" + (suggestion.engine === "gemini" ? " live" : "");
+    $("#sg-summary").textContent = suggestion.summary;
+    $("#sg-rows").innerHTML = suggestion.categories.map((c) => {
+      const ch = c.change_pct, cur = budgets[c.category] || 0;
+      return `<tr><td class="nowrap">${catIcon(c.category, "icon mini")}${esc(c.category)}<div class="muted small">${c.kind === "need" ? "Need" : "Want"} · now ${inr(cur)}</div></td>
+        <td class="num" style="font-weight:400">${inr(c.avg)}</td>
+        <td class="num">${inr(c.limit)}${ch != null && ch !== 0 ? `<div class="muted small" style="font-weight:400">${ch > 0 ? "+" : ""}${ch}%</div>` : ""}</td>
+        <td class="reason">${esc(c.reason)}</td></tr>`;
+    }).join("") + `<tr><td><b>Total</b></td><td class="num">${inr(suggestion.avg_total)}</td><td class="num">${inr(suggestion.total)}</td>
+        <td class="reason">${suggestion.income ? `Leaves ${inr(Math.max(suggestion.savings, 0))} (${Math.max(suggestion.savings_pct, 0)}%) of your income to save.` : "Add your income above to aim for 20% savings."}</td></tr>`;
+    $("#sg-out").hidden = false;
+  } catch (e) { toast(e.message, { kind: "bad", ms: 5000 }); }
+  finally { b.disabled = false; b.textContent = "✨ Suggest my budget"; }
+};
+$("#sg-close").onclick = () => { $("#sg-out").hidden = true; };
+$("#sg-apply").onclick = async () => {
+  if (!suggestion) return;
+  const body = Object.fromEntries(suggestion.categories.map((c) => [c.category, c.limit]));
+  try { budgets = await api("/api/budgets", { method: "PUT", body: JSON.stringify(body) }); draw(); $("#sg-out").hidden = true; toast("Budget updated", { sub: `${inr(suggestion.total)} a month in total` }); }
+  catch (e) { toast(e.message, { kind: "bad" }); }
+};
+
+// ---------- AI: savings plan for a goal ----------
+async function showPlan(card, id) {
+  const out = $(".plan-out", card);
+  if (!out.hidden) { out.hidden = true; return; }
+  out.hidden = false; out.innerHTML = `<p class="muted small">Working out a plan…</p>`;
+  try {
+    const p = await api(`/api/goals/${id}/plan`);
+    out.innerHTML = `<div class="plan-box"><p>${esc(p.text)}</p>
+      ${p.cuts.length ? `<ul class="plan-cuts">${p.cuts.map((c) => `<li>${catIcon(c.category)}<span><b>${esc(c.category)}</b>: cut ${inr(c.cut)}/month · ${inr(c.avg)} → ${inr(c.new_limit)}</span></li>`).join("")}</ul>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn small primary" data-apply-plan>Set these as my budgets</button><span class="pill">${engineLabel(p.engine)}</span></div>` : ""}</div>`;
+    const apply = $("[data-apply-plan]", out);
+    if (apply) apply.onclick = async (ev) => {
+      ev.stopPropagation();
+      const body = Object.fromEntries(p.cuts.map((c) => [c.category, c.new_limit]));
+      try { budgets = await api("/api/budgets", { method: "PUT", body: JSON.stringify(body) }); draw(); toast("Budgets updated for your goal"); }
+      catch (err) { toast(err.message, { kind: "bad" }); }
+    };
+  } catch (e) { out.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; }
+}

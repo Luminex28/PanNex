@@ -39,7 +39,45 @@ async function load() {
     : `<p class="muted">No data for the previous month.</p>`;
 
   $("#ai-card").hidden = !s.is_current;
-  if (s.is_current) loadInsights(false);
+  $("#report-link").href = "/report?month=" + state.month;
+  $("#flags-card").hidden = $("#nw-row").hidden = !s.is_current;
+  if (s.is_current) { loadInsights(false); loadFlags(); loadHealth(); }
+}
+
+const FLAG_ICON = { outlier: "📈", category_spike: "🔺", duplicate: "👯", subscription: "🔁", leak: "💧" };
+const FLAG_LABEL = { outlier: "Unusually large", category_spike: "Running high", duplicate: "Possible duplicate", subscription: "Subscription", leak: "Small leak" };
+async function loadFlags() {
+  try {
+    const r = await api("/api/flags");
+    $("#flag-count").textContent = r.flags.length ? `${r.flags.length} to review` : "All clear";
+    $("#flag-count").className = "pill" + (r.flags.some((f) => f.severity === "high") ? " over" : r.flags.length ? " warn" : " live");
+    $("#flags").innerHTML = r.flags.map((f) => `<div class="flag"><div class="top"><span class="sev ${f.severity}" title="${f.severity}"></span>
+        <b>${FLAG_ICON[f.type] || ""} ${esc(f.title)}</b><span class="pill">${FLAG_LABEL[f.type] || ""}</span></div>
+        <details><summary>Why was this flagged?</summary><p>${esc(f.why)}</p></details></div>`).join("")
+      || `<div class="empty" style="padding:24px">Nothing unusual in the last 30 days. 🎉</div>`;
+    const nw = r.needs_wants, t = nw.total || 1;
+    $("#nw").innerHTML = nw.total ? `
+      <div class="split" role="img" aria-label="Needs ${Math.round(nw.needs / t * 100)}%, wants ${nw.wants_pct}%">
+        <div class="need" style="width:${nw.needs / t * 100}%"></div><div class="want" style="width:${nw.wants / t * 100}%"></div></div>
+      <div class="split-legend"><span><i style="background:var(--blue)"></i>Needs <b>${inr(nw.needs)}</b></span>
+        <span><i style="background:var(--orange)"></i>Wants <b>${inr(nw.wants)}</b> (${nw.wants_pct}%)</span></div>
+      <p class="muted small" style="margin-top:10px">${nw.guideline
+        ? `50/30/20 guide for your ${inr(nw.income)} income: needs up to ${inr(nw.guideline.needs)}, wants up to ${inr(nw.guideline.wants)}, save ${inr(nw.guideline.savings)}. Wants so far: ${nw.wants <= nw.guideline.wants ? "within" : "over"} the guide.`
+        : `Needs are essentials (groceries, bills, transport, health, education); wants are the rest. <a href="/budgets">Add your income</a> to compare with the 50/30/20 guide.`}</p>
+      <div class="muted small" style="margin-top:8px">${nw.categories.map((c) => `${esc(c.category)}: ${c.kind}`).join(" · ")}</div>`
+      : `<p class="muted">No spending this month yet.</p>`;
+  } catch (e) { $("#flags").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+async function loadHealth() {
+  try {
+    const h = await api("/api/health-score");
+    const st = h.score >= 70 ? "" : h.score >= 50 ? "warn" : "over";
+    $("#health").innerHTML = `<div class="score"><div class="ring">${ring(h.score, st, 120, 12)}<div class="mid"><b>${h.score}</b><span>of 100</span></div></div>
+      <div style="flex:1;min-width:160px"><div style="font-size:22px;font-weight:700">${esc(h.grade)}</div><p class="muted small" style="margin-top:4px">${esc(h.focus)}</p></div></div>
+      <div class="parts">${h.parts.map((p) => `<div class="p"><div class="row"><span>${esc(p.name)}</span><span>${p.points}/${p.max}</span></div>
+        <div class="track" style="margin-top:4px"><div class="fill ${p.points / p.max < .5 ? "over" : p.points / p.max < .8 ? "warn" : ""}" style="width:${p.points / p.max * 100}%"></div></div>
+        <div class="s">${esc(p.why)}</div></div>`).join("")}</div>`;
+  } catch (e) { $("#health").innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 
 async function loadInsights(force) {

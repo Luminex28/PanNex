@@ -50,3 +50,10 @@ async function loadGoalsOnly() {
     $("#goals-sec").hidden = !goals.length;
   } catch (_) {}
 }
+
+api("/api/flags").then((r) => {
+  const serious = r.flags.filter((f) => f.severity !== "low");
+  if (!serious.length) return;
+  const a = $("#flag-alert"); a.hidden = false;
+  a.innerHTML = `<span>🔎</span><span><b>${serious.length} unusual item${serious.length > 1 ? "s" : ""} to review</b><br><span class="small">${esc(serious[0].title)}</span></span>`;
+}).catch(() => {});

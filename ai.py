@@ -5,12 +5,13 @@ so the UI can show which engine produced the answer. If the Gemini key is missin
 or a call fails, the app still works using the rule-based path.
 """
 import calendar
+import math
 import json
 import logging
 import os
 import re
 import time
-from datetime import timedelta
+from datetime import date, timedelta
 
 import requests
 
@@ -31,33 +32,150 @@ SYSTEM_PROMPT = (
 
 KEYWORDS = {
     "Food & Dining": ["lunch", "dinner", "breakfast", "snack", "swiggy", "zomato", "cafe", "coffee", "tea",
-                      "pizza", "burger", "restaurant", "canteen", "biryani", "chai", "meal", "food", "ice cream"],
+                      "pizza", "burger", "restaurant", "canteen", "biryani", "chai", "meal", "food", "ice cream",
+                      "chaayos", "starbucks", "dominos", "mcdonald", "kfc", "eatsure", "haldiram"],
     "Groceries": ["grocery", "groceries", "vegetable", "vegetables", "fruit", "fruits", "kirana", "milk",
-                  "bigbasket", "blinkit", "zepto", "dmart", "supermarket"],
+                  "bigbasket", "blinkit", "zepto", "dmart", "supermarket", "instamart", "jiomart", "more retail"],
     "Transport": ["uber", "ola", "rapido", "auto", "metro", "bus", "cab", "taxi", "petrol", "fuel", "train",
-                  "flight", "parking", "toll", "ticket to"],
+                  "flight", "parking", "toll", "ticket to", "irctc", "redbus", "indigo", "fastag", "dmrc", "namma yatri"],
     "Shopping": ["amazon", "flipkart", "myntra", "shirt", "t-shirt", "shoes", "clothes", "jeans", "dress",
-                 "headphones", "gadget", "shopping", "watch", "bag"],
+                 "headphones", "gadget", "shopping", "watch", "bag", "ajio", "nykaa", "meesho", "croma", "sneakers"],
     "Bills & Utilities": ["bill", "recharge", "wifi", "internet", "electricity", "water", "gas", "rent",
-                          "broadband", "dth", "emi", "insurance premium"],
+                          "broadband", "dth", "emi", "insurance premium", "airtel", "jio", "bescom", "tata power", "adani electricity",
+                          "act fibernet", "postpaid", "prepaid"],
     "Entertainment": ["movie", "netflix", "spotify", "prime", "hotstar", "game", "concert", "party",
-                      "subscription", "outing", "bowling"],
+                      "subscription", "outing", "bowling", "bookmyshow", "pvr", "inox", "jiocinema", "youtube premium", "sonyliv"],
     "Education": ["course", "udemy", "coursera", "book", "books", "notebook", "stationery", "tuition",
-                  "exam", "fees", "class", "printout"],
-    "Health": ["pharmacy", "medicine", "doctor", "gym", "clinic", "hospital", "dentist", "vitamins", "checkup"],
+                  "exam", "fees", "class", "printout", "unacademy", "byjus"],
+    "Health": ["pharmacy", "medicine", "doctor", "gym", "clinic", "hospital", "dentist", "vitamins", "checkup",
+               "cultfit", "cult.fit", "apollo", "medplus", "netmeds", "1mg", "practo"],
 }
 
 
-# ---------------- Guardrail ----------------
+# ---------------- Guardrail + financial literacy ----------------
+# Concepts are explained (what is an emergency fund, how compound interest works, credit scores, safe UPI use),
+# but personalised recommendations ("which stock should I buy", "how should I invest my salary") are declined.
 _REGULATED = re.compile(
     r"\b(invest\w*|stocks?|shares|mutual funds?|crypto\w*|bitcoin|btc|ethereum|sip|tax(?:es)?|loans?|"
-    r"trading|forex|ipo|demat|etf|nifty|sensex)\b", re.I)
-DECLINE = ("I can only help with everyday budgeting, not investment, tax or loan advice. "
-           "For that, a licensed financial advisor is the right person.")
+    r"trading|forex|ipo|demat|etf|nifty|sensex|portfolio|fixed deposits?|fds?|ppf|nps|elss|gold|insurance|"
+    r"credit cards?|personal loan|home loan|returns?)\b", re.I)
+_PERSONAL = re.compile(
+    r"\b(should i|shall i|do i|can i|could i|would you|will (?:it|the|this)|help me|for me|i have|i've got|i earn|"
+    r"my (?:money|savings|salary|income|portfolio|bonus|\d)|which (?:\w+ )?(?:stocks?|shares?|funds?|coins?|crypto|"
+    r"policy|policies|scheme|bank|card|plan|sip|ipo|etf)|best (?:\w+ )?(?:stocks?|shares?|funds?|sip|crypto|coins?|"
+    r"policy|card|plan|bank|investments?|returns?|time to)|recommend|suggest|tips?|buy|sell|hold|target price|"
+    r"good time|right time|good (?:stock|fund|investment)|where (?:should|can|do) i (?:put|invest|park)|how much (?:should|to) invest)\b",
+    re.I)
+_CONCEPT = re.compile(
+    r"^\s*(?:(?:can you |please |pls )?(?:explain|define|describe)|what(?:'s| is| are| does| do)|whats|"
+    r"how (?:does|do|is|are)|how to (?:use|stay|keep|spot|avoid|build|improve|read|check|calculate)|how can i (?:stay|keep|spot|avoid|build|improve|protect)|"
+    r"why (?:is|are|do|does|should)|meaning of|difference between|tell me about|teach me|is it safe|is upi|eli5)\b", re.I)
+_LITERACY_TOPICS = re.compile(
+    r"\b(emergency fund|compound(?:ing)? interest|compounding|credit score|cibil|credit report|upi|phishing|scam|fraud|"
+    r"inflation|interest rate|simple interest|emi|budget(?:ing)? rule|50/30/20|net worth|diversif\w*|liquidity|"
+    r"savings account|rule of 72|kyc|otp|vpa|collect request|qr code|financial literacy)\b", re.I)
+
+DECLINE = ("I can explain how money things work, but I can't recommend what you personally should invest in, buy or borrow. "
+           "This app does not give investment, tax or loan advice; for that, a licensed financial advisor is the right person. "
+           "Try asking “what is a SIP?” or “how does compound interest work?”.")
+DISCLAIMER = "Educational information only, not personalised financial advice."
+
+LITERACY_PROMPT = (
+    "You are a patient financial-literacy teacher for young adults in India. Explain the concept in plain language "
+    "in at most 5 short sentences, with one simple rupee (₹) example where it helps. Be neutral and factual. "
+    "Do NOT recommend specific stocks, funds, coins, banks, cards, policies or products, and do NOT tell the user what "
+    "they personally should do with their money. Reply in plain text: no markdown, no asterisks, no greeting, no disclaimer "
+    "(the app adds one).")
+
+GLOSSARY = {  # offline answers for the most common questions (used without a Gemini key)
+    "emergency fund": ("An emergency fund is money kept aside only for surprises such as a job loss, a medical bill or an urgent repair. "
+                       "The usual aim is 3 to 6 months of essential expenses, kept somewhere safe and easy to withdraw, like a savings account. "
+                       "Example: if your essentials cost ₹20,000 a month, a 3-month fund is ₹60,000. Build it bit by bit, even ₹1,000 a month helps."),
+    "compound": ("Compound interest means you earn interest on your interest, not just on the money you put in. "
+                 "Example: ₹10,000 growing at 8% a year becomes ₹10,800 after one year, then ₹11,664 after two, because the second year's "
+                 "interest is on ₹10,800. Over 10 years it is about ₹21,600. Time matters most, so starting early makes a big difference. "
+                 "The rule of 72 is a quick check: 72 ÷ the yearly rate ≈ years to double (72 ÷ 8 = 9 years)."),
+    "rule of 72": ("The rule of 72 is a quick way to estimate how long money takes to double: divide 72 by the yearly growth rate. "
+                   "At 6% it takes about 12 years; at 9% about 8 years. It works the other way for inflation too: at 6% inflation, prices double in about 12 years."),
+    "credit score": ("A credit score (in India often the CIBIL score, from 300 to 900) shows lenders how reliably you repay borrowed money. "
+                     "Above about 750 is generally seen as good. It goes up when you pay credit card bills and EMIs on time and keep card use well below the limit "
+                     "(under about 30%). Late payments, many loan applications close together and maxed-out cards bring it down. "
+                     "You can check it free once a year from the credit bureaus."),
+    "cibil": None,
+    "upi": ("Safe UPI use in a few rules: your UPI PIN is only for SENDING money, never for receiving it, so anyone asking for your PIN "
+            "to 'send you money' is a scam. Check the payee name before you pay, never approve a 'collect request' you weren't expecting, "
+            "never share OTPs, and don't scan QR codes from strangers to receive money. If something goes wrong, report it in the app and call 1930 "
+            "(the national cyber-fraud helpline) as soon as possible."),
+    "inflation": ("Inflation is prices rising over time, so the same ₹100 buys less next year. At 6% inflation, something that costs ₹1,000 today "
+                  "costs about ₹1,060 in a year. It's why money left idle slowly loses value, and why savings goals should allow for rising prices."),
+    "emi": ("An EMI (equated monthly instalment) is the fixed amount you pay each month to repay a loan, covering both interest and principal. "
+            "Early EMIs are mostly interest. A common guide is to keep all EMIs under about 30 to 40% of take-home pay. "
+            "'No-cost EMI' offers often hide the interest in the price or in processing fees, so compare the total you pay."),
+    "sip": ("A SIP (systematic investment plan) is a way of investing a fixed amount regularly, for example ₹1,000 every month, into a mutual fund. "
+            "Because you buy every month, you buy more units when prices are low and fewer when they are high, which smooths out timing. "
+            "Its value can go down as well as up. Which fund suits someone depends on their goals and risk, which is a question for a licensed advisor."),
+    "mutual fund": ("A mutual fund pools money from many people and a professional manager invests it in shares, bonds or both. "
+                    "You own units, whose value (the NAV) rises and falls with the investments. Funds charge a yearly fee called the expense ratio. "
+                    "Equity funds can grow more but swing more; debt funds are usually steadier. Returns are not guaranteed."),
+    "stock": ("A share (stock) is a small piece of ownership in a company. Its price moves with how the company does and with market mood, "
+              "so it can rise or fall a lot in the short term. Spreading money across many companies (diversification) lowers the risk of one going badly."),
+    "budget rule": ("The 50/30/20 rule is a simple starting budget: about 50% of take-home pay for needs (rent, groceries, bills), 30% for wants "
+                    "(eating out, shopping, entertainment) and 20% for savings. BudgetBuddy's Insights page shows your own needs-vs-wants split."),
+    "50/30/20": None,
+    "interest": ("Interest is the price of money: you earn it when you save (a savings account or FD pays you) and you pay it when you borrow. "
+                 "Simple interest is paid only on the original amount; compound interest is paid on the growing total, so it adds up faster."),
+    "fixed deposit": ("A fixed deposit (FD) locks your money with a bank for a set time at a fixed interest rate. Returns are predictable, "
+                      "but withdrawing early usually costs a penalty. Bank deposits are insured up to ₹5 lakh per bank by DICGC."),
+    "insurance": ("Insurance protects you from big costs you couldn't cover yourself: health insurance for hospital bills, term insurance to "
+                  "support dependants. You pay a premium; the insurer pays when a covered event happens. It's protection, not an investment."),
+    "tax": ("Income tax in India is charged on income above a basic exemption limit, in slabs: higher slices of income are taxed at higher rates. "
+            "There are two regimes (old, with deductions; new, with lower rates and fewer deductions). For your own situation, a tax professional can help."),
+    "diversif": ("Diversification means not putting all your eggs in one basket: spreading money across different kinds of savings and investments "
+                 "so one going badly doesn't sink everything."),
+    "net worth": ("Net worth is everything you own (savings, investments, property) minus everything you owe (loans, card balances). "
+                  "Tracking it once or twice a year shows whether you're moving forward."),
+}
+GLOSSARY["cibil"] = GLOSSARY["credit score"]
+GLOSSARY["50/30/20"] = GLOSSARY["budget rule"]
+_GLOSSARY_ORDER = ["emergency fund", "rule of 72", "compound", "credit score", "cibil", "upi", "inflation", "emi", "sip",
+                   "mutual fund", "fixed deposit", "insurance", "50/30/20", "budget rule", "net worth", "diversif", "stock",
+                   "tax", "interest"]
+
+
+def classify_question(q: str, learn_mode=False) -> str:
+    """'decline' (personalised regulated advice), 'learn' (explain a concept) or 'budget' (the user's own data)."""
+    regulated = bool(_REGULATED.search(q))
+    personal = bool(_PERSONAL.search(q))
+    concept = bool(_CONCEPT.search(q))
+    if regulated and personal:
+        return "decline"
+    if regulated:
+        return "learn" if (concept or learn_mode) else "decline"
+    if learn_mode or (_LITERACY_TOPICS.search(q) and concept):
+        return "learn"
+    return "budget"
 
 
 def is_regulated(q: str) -> bool:
-    return bool(_REGULATED.search(q))
+    """True when the question asks for personalised investment, tax or loan advice (declined)."""
+    return classify_question(q) == "decline"
+
+
+def explain_rules(q: str):
+    low = q.lower()
+    for k in _GLOSSARY_ORDER:
+        if k in low or (k == "stock" and "share" in low):
+            return GLOSSARY[k]
+    return ("I can explain money basics in plain language: emergency funds, compound interest, credit scores, safe UPI use, inflation, "
+            "EMIs, SIPs and mutual funds, fixed deposits, insurance and the 50/30/20 budget rule. Ask “what is …?” about any of them.")
+
+
+def explain(q: str):
+    """Financial-literacy answer: (text with disclaimer, source)."""
+    out = _gemini(f'Question: "{q}"', system=LITERACY_PROMPT, timeout=20)
+    if out:
+        return f"{out}\n\n{DISCLAIMER}", "gemini"
+    return f"{explain_rules(q)}\n\n{DISCLAIMER}", "rules"
 
 
 # ---------------- Gemini plumbing ----------------
@@ -79,14 +197,15 @@ def _retry_seconds(resp):
     return 60.0
 
 
-def _gemini(prompt, system=SYSTEM_PROMPT, json_mode=False, timeout=8):
+def _gemini(prompt, system=SYSTEM_PROMPT, json_mode=False, timeout=8, parts=None):
+    """One generateContent call. `parts` lets callers send files (PDF, images) as inline data alongside text."""
     global _blocked_until
     key = os.getenv("GEMINI_API_KEY")
     if not key or time.monotonic() < _blocked_until:
         return None
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "contents": [{"role": "user", "parts": parts or [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.3},
     }
     if json_mode:
@@ -494,9 +613,17 @@ def answer_rules(q):
             "“which category is highest?” or “how can I save more?”.")
 
 
-def chat(question: str):
-    if is_regulated(question):  # decline before any model call
-        return DECLINE, "rules"
+def chat(question: str, mode="auto"):
+    """Returns (answer, source, kind) where kind is 'budget', 'learn' or 'declined'."""
+    kind = classify_question(question, learn_mode=(mode == "learn"))
+    if kind == "decline":  # decline before any model call
+        return DECLINE, "rules", "declined"
+    if kind == "learn":
+        return (*explain(question), "learn")
+    return (*_budget_chat(question), "budget")
+
+
+def _budget_chat(question: str):
     calc = what_if_answer(question)  # numbers computed in code, not by the model
     if calc:
         return calc, "rules"
@@ -512,3 +639,164 @@ def chat(question: str):
     if out:
         return out, "gemini"
     return answer_rules(question), "rules"
+
+
+# ---------------- Suggested budget ----------------
+def _up100(x):
+    return int(math.ceil(x / 100.0) * 100) if x > 0 else 0
+
+
+def budget_baseline(income=None):
+    """Deterministic proposal from up to 3 months of history: needs kept at their average (+5% headroom),
+    wants trimmed 10%, and if income is known, wants trimmed further so about 20% of income is saved."""
+    hist = analytics.monthly_history(3)
+    avgs = analytics.category_averages(hist)
+    cats = db.user_categories()
+    out = {}
+    for c in cats:
+        avg = avgs.get(c, 0)
+        kind = analytics.need_or_want(c)
+        limit = _up100(avg * (1.05 if kind == "need" else 0.9))
+        out[c] = {"limit": limit, "avg": round(avg), "kind": kind}
+    total = sum(v["limit"] for v in out.values())
+    if income and total > income * 0.8:  # aim to keep 20% of income
+        wants = {c: v for c, v in out.items() if v["kind"] == "want" and v["limit"]}
+        excess = total - income * 0.8
+        wants_total = sum(v["limit"] for v in wants.values())
+        if wants_total:
+            cut_share = min(excess / wants_total, 0.4)  # never cut a want by more than 40% in one go
+            for c, v in wants.items():
+                v["limit"] = _up100(v["limit"] * (1 - cut_share))
+    for c, v in out.items():
+        v["change_pct"] = round((v["limit"] - v["avg"]) / v["avg"] * 100) if v["avg"] else None
+    return out, hist
+
+
+def _baseline_reason(c, v, months):
+    span = "month" if months == 1 else f"{months} months"
+    if not v["avg"]:
+        return f"No {c} spending in the last {span}, so no limit is needed. Add one if you expect a cost."
+    if v["kind"] == "need":
+        return (f"A need. You averaged ₹{v['avg']:,} over the last {span}; ₹{v['limit']:,} covers that with a little headroom "
+                "so a normal month doesn't trigger alerts.")
+    cut = -v["change_pct"] if v["change_pct"] is not None else 0
+    return (f"A want. You averaged ₹{v['avg']:,} over the last {span}; ₹{v['limit']:,} is about {cut}% less, "
+            f"which frees about ₹{max(v['avg'] - v['limit'], 0):,} a month without cutting it out.")
+
+
+def suggest_budget(income=None):
+    """Returns ({"categories": [...], "total", "income", "savings", "savings_pct", "summary", "months"}, source)."""
+    base, hist = budget_baseline(income)
+    months = len(hist)
+    if not months:
+        return None, None
+    rows = {c: {**v, "reason": _baseline_reason(c, v, months)} for c, v in base.items()}
+    source = "rules"
+    summary = None
+    ctx = {"monthly_income": income, "history": hist,
+           "draft_limits": {c: {"limit": v["limit"], "average": v["avg"], "type": v["kind"]} for c, v in base.items()}}
+    data = _json(_gemini(
+        "Propose a monthly budget per category for this user from their spending history (₹). A draft computed by the app is "
+        "included: you may adjust a limit by up to 25% of the draft if you have a good reason from the data. Needs should cover "
+        "the usual spend; wants can be trimmed. " + ("Keep the total at or below 80% of income so about 20% is saved. " if income else "")
+        + "Explain each limit in one plain sentence that cites the user's average.\n" + json.dumps(ctx)
+        + '\n\nReply as JSON: {"limits": {"<category>": {"limit": <number>, "reason": "<one sentence>"}}, '
+          '"summary": "<two sentences on the overall plan>"}',
+        json_mode=True, timeout=25))
+    if isinstance(data, dict) and isinstance(data.get("limits"), dict):
+        ok, proposed = True, {}
+        for c, v in base.items():
+            g = data["limits"].get(c)
+            if not isinstance(g, dict) or isinstance(g.get("limit"), bool) or not isinstance(g.get("limit"), (int, float)):
+                ok = False
+                break
+            lo, hi = v["limit"] * 0.75 - 100, v["limit"] * 1.25 + 100
+            if not lo <= g["limit"] <= hi:
+                ok = False
+                break
+            proposed[c] = (_up100(g["limit"]), str(g.get("reason") or rows[c]["reason"])[:300])
+        if ok and (not income or sum(l for l, _ in proposed.values()) <= income):
+            for c, (limit, reason) in proposed.items():
+                avg = rows[c]["avg"]
+                rows[c].update(limit=limit, reason=reason,
+                               change_pct=round((limit - avg) / avg * 100) if avg else None)
+            summary, source = str(data.get("summary") or "")[:400] or None, "gemini"
+    total = sum(v["limit"] for v in rows.values())
+    avg_total = sum(v["avg"] for v in rows.values())
+    res = {"categories": [{"category": c, **v} for c, v in rows.items()], "total": total, "avg_total": avg_total,
+           "income": income, "months": [h["month"] for h in hist],
+           "savings": round(income - total) if income else None,
+           "savings_pct": round((income - total) / income * 100) if income else None}
+    if not summary:
+        summary = (f"Based on {'last month' if months == 1 else f'the last {months} months'} (about ₹{avg_total:,} spent a month), this plan sets ₹{total:,} "
+                   "a month in total, covering your needs and trimming wants.")
+        if income:
+            summary += (f" With ₹{round(income):,} income that leaves about ₹{res['savings']:,} ({res['savings_pct']}%) to save."
+                        if res["savings"] >= 0 else f" That is still ₹{-res['savings']:,} more than your income, so wants need a deeper cut.")
+        else:
+            summary += " Add your monthly income to aim for a 20% savings rate."
+    res["summary"] = summary
+    return res, source
+
+
+# ---------------- Savings plan toward a goal ----------------
+_CUT_CAP = {"Shopping": 0.4, "Entertainment": 0.4, "Food & Dining": 0.3}
+
+
+def savings_plan(goal, income=None):
+    """How to reach a goal: monthly amount needed and which (up to three) want categories to cut, by how much.
+    Numbers are computed here; Gemini only writes the friendly paragraph. Returns (plan, source)."""
+    t = db.today()
+    remaining = max(goal["target"] - goal["saved"], 0)
+    if goal.get("deadline"):  # same arithmetic as the goal card (days / 30.4), so the numbers match
+        dl = date.fromisoformat(goal["deadline"])
+        months_left = max((dl - t).days / 30.4, 1)
+    else:
+        dl, months_left = None, 6
+    needed = round(remaining / months_left) if remaining else 0
+    months_left = max(round(months_left), 1)
+    hist = analytics.monthly_history(3)
+    avgs = analytics.category_averages(hist)
+    avg_spend = sum(avgs.values())
+    free = round(income - avg_spend) if income else None
+    gap = needed if free is None else max(needed - max(free, 0), 0)
+    # Cut from the biggest wants first, up to a sensible cap each; always suggest a buffer if there is no gap
+    target_cut = gap if gap else round(needed * 0.5)
+    wants = sorted(((c, a) for c, a in avgs.items() if analytics.need_or_want(c) == "want" and a >= 300), key=lambda x: -x[1])[:3]
+    cuts, left = [], target_cut
+    capacity = sum(a * _CUT_CAP.get(c, 0.3) for c, a in wants)
+    for c, a in wants:
+        if left <= 0:
+            break
+        share = a * _CUT_CAP.get(c, 0.3) / capacity if capacity else 0
+        amt = min(_up100(target_cut * share) if target_cut else 0, int(a * _CUT_CAP.get(c, 0.3) // 100 * 100))
+        if amt <= 0:
+            continue
+        cuts.append({"category": c, "avg": round(a), "cut": amt, "new_limit": _up100(a - amt), "pct": round(amt / a * 100)})
+        left -= amt
+    covered = sum(x["cut"] for x in cuts)
+    short = max(gap - covered, 0)
+    when = dl.strftime("%B %Y") if dl else f"in {months_left} months"
+    plan = {"goal": goal["name"], "target": round(goal["target"]), "saved": round(goal["saved"]), "remaining": round(remaining),
+            "deadline": goal.get("deadline"), "months_left": months_left, "monthly_needed": needed, "income": income,
+            "avg_spend": round(avg_spend), "free_cash": free, "gap": round(gap), "cuts": cuts, "covered": covered, "short": round(short)}
+    if not remaining:
+        plan["text"] = f"You've already reached {goal['name']}. Nice work!"
+        return plan, "rules"
+    purpose = "" if goal["name"].lower().startswith("save") else f" for {goal['name']}"
+    lines = [f"To save ₹{round(remaining):,}{purpose} by {when}, put aside about ₹{needed:,} a month."]
+    if free is not None and free >= needed:
+        lines.append(f"You usually have about ₹{free:,} left after spending, so this fits already: move ₹{needed:,} to savings on payday, before you spend.")
+    if cuts:
+        lines.append(("To make room, " if gap else "For a safety margin, ") + "cut "
+                     + ", ".join(f"{x['category']} by ₹{x['cut']:,} a month (₹{x['avg']:,} → ₹{x['new_limit']:,})" for x in cuts) + ".")
+    if short:
+        lines.append(f"Even with these cuts you'd be about ₹{round(short):,} a month short: consider a later date or a smaller target.")
+    plan["text"] = " ".join(lines)
+    out = _gemini("Rewrite this savings plan as a friendly, motivating 3-4 sentence message. Keep EVERY number exactly as given and "
+                  "do not add new numbers or investment advice.\n" + json.dumps({k: plan[k] for k in plan if k != "text"}) +
+                  "\nPlan: " + plan["text"], timeout=15)
+    if out and all(f"{x['cut']:,}" in out for x in cuts) and f"{needed:,}" in out:
+        plan["text"] = out
+        return plan, "gemini"
+    return plan, "rules"

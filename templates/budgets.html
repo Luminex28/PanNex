@@ -5,6 +5,24 @@
   <div class="titles"><h1 class="large-title">Plan</h1><p class="subtitle" id="total"></p></div>
 </header>
 <div class="stack">
+  <section class="card" id="suggest-card" aria-label="Suggest my budget">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <div style="flex:1;min-width:200px"><b style="font-size:19px">Suggest my budget</b>
+        <p class="muted small">AI looks at your last 2–3 months and your income, proposes a limit for each category and explains why.</p></div>
+      <span class="pill" id="sg-engine" hidden></span>
+    </div>
+    <div class="formrow" style="margin-top:14px;align-items:center">
+      <input class="field" id="income" type="number" inputmode="numeric" min="0" step="1000" placeholder="Monthly take-home income ₹" aria-label="Monthly take-home income">
+      <button class="btn primary" id="suggest">✨ Suggest my budget</button>
+    </div>
+    <div id="sg-out" hidden style="margin-top:16px">
+      <p id="sg-summary"></p>
+      <div class="table-wrap" style="margin:12px -20px 0">
+        <table class="review sugg"><thead><tr><th scope="col">Category</th><th scope="col" class="num">Avg/mo</th><th scope="col" class="num">Suggested</th><th scope="col">Why</th></tr></thead><tbody id="sg-rows"></tbody></table>
+      </div>
+      <div class="import-actions"><button class="btn primary" id="sg-apply">Use these limits</button><button class="btn" id="sg-close">Not now</button></div>
+    </div>
+  </section>
   <section><div class="section-title">Monthly limit per category</div><div class="list" id="rows"></div>
     <p class="muted small" style="padding:8px 16px">Changes save automatically. You'll get an alert at 80% of a limit.</p></section>
   <section><div class="section-title">Your categories</div>

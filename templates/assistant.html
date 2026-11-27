@@ -3,11 +3,17 @@
 {% block content %}
 <header class="head">
   <div class="titles"><h1 class="large-title">Assistant</h1>
-    <p class="subtitle">Ask about your spending and budgets.</p></div>
+    <p class="subtitle">Ask about your spending, or learn money basics.</p></div>
   <span class="pill {{ 'live' if ai_live else '' }}">{{ 'Gemini on' if ai_live else 'Rules mode' }}</span>
 </header>
+<div class="mode-row">
+  <div class="segmented" id="mode" role="group" aria-label="Assistant mode">
+    <button aria-pressed="true" data-m="auto">💬 My budget</button><button aria-pressed="false" data-m="learn">🎓 Learn</button>
+  </div>
+  <span class="muted small" id="mode-hint">Questions about your own spending</span>
+</div>
 <div class="chat" id="log" aria-live="polite">
-  <div class="bubble bot">Hi! Ask me things like “how much did I spend this week?” or “how much is left in Food?”.</div>
+  <div class="bubble bot">Hi! Ask me things like “how much did I spend this week?” or “how much is left in Food?”. Switch to Learn and I'll explain money basics in plain language.</div>
 </div>
 <div class="chips" id="chips">
   <button class="chip">How much did I spend this week?</button>
@@ -16,11 +22,20 @@
   <button class="chip">How can I save more?</button>
   <button class="chip">What if I cut Food by 15%?</button>
 </div>
+<div class="chips" id="learn-chips" hidden>
+  <button class="chip">What is an emergency fund?</button>
+  <button class="chip">How does compound interest work?</button>
+  <button class="chip">What is a credit score?</button>
+  <button class="chip">How do I use UPI safely?</button>
+  <button class="chip">What is a SIP?</button>
+  <button class="chip">What is inflation?</button>
+  <button class="chip">What is the 50/30/20 rule?</button>
+</div>
 <form class="composer" id="form" autocomplete="off">
   <input class="field" id="q" maxlength="300" placeholder="Ask a budgeting question" aria-label="Question">
   <button type="button" class="round ghost" id="mic" aria-label="Speak">🎤</button>
   <button class="round" aria-label="Send">↑</button>
 </form>
-<p class="foot">General budgeting help only. For investments, tax or loans, talk to a licensed adviser.</p>
+<p class="foot">Explains money concepts for learning, but never recommends specific stocks, funds or loans. Not personalised financial advice: for that, talk to a licensed adviser.</p>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='assistant.js') }}"></script>{% endblock %}

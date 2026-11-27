@@ -14,10 +14,22 @@ categorisation, insights and Q&A, and the browser's built-in speech recognition 
 | Budget alerts | 80% warning / over-budget alerts + projected overspend; also spoken by voice agent |
 | Conversational budgeting queries | Assistant page (`/api/chat`), by typing or the microphone |
 | Voice-based logging | Mic button on the Add and Assistant pages (browser speech recognition, Chrome/Edge) |
-| Guardrail | Investment / tax / loan questions are politely declined |
+| Guardrail + financial literacy | Concepts are explained (emergency fund, compound interest, credit scores, safe UPI, SIPs…) with a disclaimer; personalised picks ("which stock should I buy?") are declined. `ai.classify_question`, Assistant → Learn |
 
 If `GEMINI_API_KEY` is missing or a call fails, the app silently falls back to built-in rules and the UI
 labels each answer "Gemini" or "Rule-based". Useful for demos and testing.
+
+## Hackathon additions
+| Feature | Where |
+|---|---|
+| **Statement upload + bulk categorisation**: bank/UPI CSV, PDF statement or screenshot; review table to fix categories before saving; sample Indian UPI statement | `statement.py`, `/import`, `POST /api/statement/parse` → `POST /api/statement/import`. CSV columns are detected in code; PDFs and images go to Gemini as file input; every distinct merchant is categorised in **one batched Gemini call** |
+| **Unusual and unnecessary spending**: outliers against your own norm ("₹4,200 on Shopping is 6× your usual"), categories running high, likely double charges, subscriptions, small recurring leaks (delivery/platform fees), needs vs wants with the 50/30/20 guide. Every flag has a plain-language "why" | `analytics.spending_flags`, `analytics.needs_wants`, Insights page, `/api/flags` |
+| **Suggest my budget**: limits per category from 2–3 months of history and income, each explained | `ai.suggest_budget` (a code-computed draft; Gemini may adjust within ±25% and writes the reasons; out-of-range answers are discarded), Plan page |
+| **Savings plan toward a goal**: "save ₹10,000 by March: cut these three categories by this much" | `ai.savings_plan` (numbers in code, Gemini only rewords), Plan → goal → Savings plan |
+| **Financial literacy mode** | Assistant → 🎓 Learn; offline glossary when Gemini is unavailable |
+| **Monthly report (PDF) + financial health score** | `/report?month=YYYY-MM` (print-ready, "Download PDF" → Save as PDF), `analytics.health_score` with per-part reasoning, Insights page |
+
+Try it as a judge: **Try the demo** → **Add → Import a bank or UPI statement → Try a sample UPI statement → Save** → Insights.
 
 ## More features
 | Feature | Where |
@@ -71,9 +83,10 @@ DATABASE_URL="postgresql://..." python -m unittest discover -s tests -v
 
 ## Layout
 ```
-app.py        routes and page views     ai.py         Gemini + rule-based fallback
-analytics.py  totals, alerts, projections             db.py         SQLite + dummy-data seeding
+app.py        routes and page views     ai.py         Gemini + rule-based fallback, literacy, budget planner
+statement.py  CSV/PDF/screenshot statement import and the sample UPI statement
+analytics.py  totals, alerts, projections, flags, health score            db.py         SQLite + dummy-data seeding
 templates/    base.html + one page per task: home, add (tap-to-add keypad), insights, expenses, assistant, budgets
 static/       style.css (Apple-style design system), common.js, one JS file per page
-tests/        58 automated tests
+tests/        84 automated tests
 ```

@@ -21,6 +21,7 @@
   </section>
   <section class="card hero" id="hero" aria-label="Budget summary"></section>
   <section class="alerts" id="alerts" aria-label="Alerts"></section>
+  <a class="alert flag-alert" id="flag-alert" href="/insights#flags-card" hidden></a>
 
   <section class="card weekly card-tight" id="weekly" aria-label="Weekly check-in" hidden>
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="flex:1">This week</b><span class="pill" id="weekly-engine"></span></div>
@@ -50,9 +51,15 @@
     <div class="section-title">Plan</div>
     <div class="list"><a class="li" href="/budgets" style="color:inherit">
       <span class="icon" style="background:color-mix(in srgb,#007aff 16%,transparent)">🎯</span>
-      <span class="txt"><span class="t">Budgets, goals &amp; recurring bills</span><span class="s">Limits per category, savings goals, monthly bills</span></span><span class="muted">›</span></a></div>
+      <span class="txt"><span class="t">Budgets, goals &amp; recurring bills</span><span class="s">AI-suggested limits, savings plans, monthly bills</span></span><span class="muted">›</span></a>
+      <a class="li" href="/import" style="color:inherit">
+      <span class="icon" style="background:color-mix(in srgb,#34c759 16%,transparent)">📄</span>
+      <span class="txt"><span class="t">Import a statement</span><span class="s">Bank or UPI CSV, PDF or screenshot</span></span><span class="muted">›</span></a>
+      <a class="li" href="/assistant?mode=learn" style="color:inherit">
+      <span class="icon" style="background:color-mix(in srgb,#af52de 16%,transparent)">🎓</span>
+      <span class="txt"><span class="t">Learn money basics</span><span class="s">Emergency funds, compound interest, credit scores, safe UPI</span></span><span class="muted">›</span></a></div>
   </section>
-  <p class="foot">General budgeting assistance only. Not investment or financial advice. Prototype uses dummy data.</p>
+  <p class="foot">General budgeting help and financial education only. Not personalised investment or financial advice. Prototype uses dummy data.</p>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='home.js') }}"></script>{% endblock %}

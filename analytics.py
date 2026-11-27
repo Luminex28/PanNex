@@ -133,3 +133,323 @@ def what_if(category, pct):
     return {"category": category, "pct": pct, "monthly_saving": round(monthly_pace * pct / 100),
             "rest_of_month_saving": round(saving_rest), "projected": s["projected"],
             "new_projected": round(s["projected"] - saving_rest), "budget_total": s["budget_total"]}
+
+
+# ======================================================================
+# Unusual and unnecessary spending. Every number is computed here, in code,
+# and each flag carries a plain-language "why" so the user can judge it.
+# ======================================================================
+import re
+import statistics
+
+NEEDS = {"Groceries", "Bills & Utilities", "Transport", "Health", "Education"}
+WANTS = {"Food & Dining", "Shopping", "Entertainment"}
+_NEED_WORDS = re.compile(r"\b(rent|bill|medic|pharma|doctor|school|fees|insurance|grocer|kirana|emi|fuel|petrol)", re.I)
+_SUB_WORDS = re.compile(r"\b(netflix|spotify|prime|hotstar|jiocinema|youtube premium|zee5|sonyliv|apple|icloud|google one|"
+                        r"subscription|membership|cult\.?fit|audible|kindle|linkedin|chatgpt|notion|canva)\b", re.I)
+_FEE_WORDS = re.compile(r"\b(delivery|platform|convenience|handling|packaging|surge|late)\s*(fee|charge)s?\b", re.I)
+_STREAMING = re.compile(r"\b(netflix|prime|hotstar|jiocinema|zee5|sonyliv|youtube premium)\b", re.I)
+
+
+def need_or_want(category, description=""):
+    """'need' or 'want'. Built-in categories map directly; anything else is judged by its wording."""
+    if category in NEEDS:
+        return "need"
+    if category in WANTS:
+        return "want"
+    return "need" if _NEED_WORDS.search(f"{category} {description}") else "want"
+
+
+def _key(desc):
+    """Normalise a description so 'Swiggy dinner', 'SWIGGY  Dinner ' and 'Swiggy dinner #2' group together."""
+    return " ".join(re.sub(r"[^a-z ]+", " ", desc.lower()).split()[:3])
+
+
+def _fmt_date(iso):
+    return date.fromisoformat(iso).strftime("%-d %b")
+
+
+def _times(r):
+    return f"{r:.0f}×" if r >= 3 else f"{r:.1f}×"
+
+
+def _monthly_keys(rows):
+    """Descriptions that repeat in 2+ months at about the same price (rent, bills, subscriptions)."""
+    groups = {}
+    for r in rows:
+        groups.setdefault(_key(r["description"]), []).append(r["amount"])
+    months = {}
+    for r in rows:
+        months.setdefault(_key(r["description"]), set()).add(r["date"][:7])
+    return {k for k, a in groups.items() if len(months[k]) >= 2 and max(a) <= 1.15 * min(a)}
+
+
+def spending_flags(lo=None, hi=None):
+    """Flags for expenses dated lo..hi (default: the last 30 days), judged against the user's own history."""
+    t = db.today()
+    hi = hi or t
+    lo = lo or (hi - timedelta(days=29))
+    hist_lo = lo - timedelta(days=120)
+    rows = db.rows_between(hist_lo.isoformat(), hi.isoformat())
+    recent = [r for r in rows if r["date"] >= lo.isoformat()]
+    monthly = _monthly_keys(rows)
+    flags = []
+
+    # 1) Single expenses far above the usual amount for their category
+    by_cat = {}
+    for r in rows:
+        by_cat.setdefault(r["category"], []).append(r)
+    for r in recent:
+        if _key(r["description"]) in monthly:
+            continue  # a regular monthly payment such as rent is expected to be large
+        others = [x["amount"] for x in by_cat[r["category"]] if x["id"] != r["id"] and _key(x["description"]) not in monthly
+                  and not _FEE_WORDS.search(x["description"])]  # tiny fees would make every real purchase look huge
+        if len(others) < 5:
+            continue
+        usual = statistics.median(others)
+        if usual > 0 and r["amount"] >= 3 * usual and r["amount"] - usual >= 500:
+            ratio = r["amount"] / usual
+            flags.append({"type": "outlier", "severity": "high" if ratio >= 5 else "medium", "category": r["category"],
+                          "amount": round(r["amount"]), "date": r["date"], "id": r["id"],
+                          "title": f"₹{round(r['amount']):,} on {r['category']} is {_times(ratio)} your usual",
+                          "why": f"“{r['description']}” on {_fmt_date(r['date'])} cost ₹{round(r['amount']):,}. "
+                                 f"A typical {r['category']} expense for you is about ₹{round(usual):,} "
+                                 f"(the middle value of your last {len(others)}). Big one-offs are fine if planned; "
+                                 "if this was an impulse buy, it's the easiest place to save."})
+
+    # 2) A category running well above its own monthly average
+    month_lo = hi.replace(day=1)
+    days_in = calendar.monthrange(hi.year, hi.month)[1]
+    elapsed = (min(hi, t) - month_lo).days + 1
+    if elapsed >= 7:
+        prev = {}
+        for r in rows:
+            if r["date"] < month_lo.isoformat():
+                prev.setdefault(r["date"][:7], {}).setdefault(r["category"], 0)
+                prev[r["date"][:7]][r["category"]] += r["amount"]
+        first = rows[0]["date"] if rows else ""
+        partial = first[:7] if first and int(first[8:]) > 3 else None  # the month data starts in is only partly covered
+        full_months = [m for m in prev if m != partial]
+        cur, fixed = {}, {}
+        for r in rows:
+            if r["date"] >= month_lo.isoformat():
+                cur[r["category"]] = cur.get(r["category"], 0) + r["amount"]
+                if _key(r["description"]) in monthly:  # monthly payments happen once: don't extrapolate them
+                    fixed[r["category"]] = fixed.get(r["category"], 0) + r["amount"]
+        for cat, spent in cur.items():
+            if not full_months:
+                break
+            avg = sum(prev[m].get(cat, 0) for m in full_months) / len(full_months)
+            var = spent - fixed.get(cat, 0)
+            pace = fixed.get(cat, 0) + (var / elapsed * days_in if hi >= t else var)
+            if avg > 0 and pace >= 1.5 * avg and pace - avg >= 1000:
+                flags.append({"type": "category_spike", "severity": "medium", "category": cat, "amount": round(pace),
+                              "title": f"{cat} is heading for ₹{round(pace):,} this month",
+                              "why": f"You've spent ₹{round(spent):,} on {cat} in {elapsed} days. At that pace the month ends near "
+                                     f"₹{round(pace):,}, which is {_times(pace / avg)} your average of ₹{round(avg):,} over the "
+                                     f"last {len(full_months)} month{'s' if len(full_months) > 1 else ''}."})
+
+    # 3) Likely duplicates: same amount, same merchant, within a day
+    seen = set()
+    for i, a in enumerate(recent):
+        for b in recent[i + 1:]:
+            if b["date"] > (date.fromisoformat(a["date"]) + timedelta(days=1)).isoformat():
+                break
+            if (a["amount"] == b["amount"] and a["amount"] >= 50 and _key(a["description"]) == _key(b["description"])
+                    and a["id"] not in seen and b["id"] not in seen):
+                seen |= {a["id"], b["id"]}
+                same = a["date"] == b["date"]
+                flags.append({"type": "duplicate", "severity": "high", "category": a["category"], "amount": round(a["amount"]),
+                              "date": b["date"], "id": b["id"],
+                              "title": f"Possible double charge: ₹{round(a['amount']):,} for {a['description']}",
+                              "why": f"Two identical ₹{round(a['amount']):,} entries for “{a['description']}” "
+                                     f"{'on ' + _fmt_date(a['date']) if same else 'on ' + _fmt_date(a['date']) + ' and ' + _fmt_date(b['date'])}. "
+                                     "If you only paid once, delete one entry; if you were charged twice, ask the merchant or your bank for a refund."})
+
+    # 4) Subscriptions and repeating charges (same merchant, similar amount, about a month apart)
+    groups = {}
+    for r in rows:
+        groups.setdefault(_key(r["description"]), []).append(r)
+    subs = []
+    for k, rs in groups.items():
+        months = {r["date"][:7] for r in rs}
+        amts = [r["amount"] for r in rs]
+        gaps = [(date.fromisoformat(b["date"]) - date.fromisoformat(a["date"])).days for a, b in zip(rs, rs[1:])]
+        steady = (len(months) >= 2 and max(amts) <= 1.05 * min(amts) and len(rs) == len(months)
+                  and all(24 <= g <= 38 for g in gaps))  # same price, about a month apart
+        named = bool(_SUB_WORDS.search(rs[-1]["description"])) and max(amts) <= 1.05 * min(amts)
+        if not (steady or (named and len(rs) <= 3)):
+            continue
+        if not any(r["date"] >= lo.isoformat() for r in rs) and not steady:
+            continue
+        last = rs[-1]
+        if need_or_want(last["category"], last["description"]) == "need" and not named:
+            continue  # rent, phone and electricity are bills, not forgotten subscriptions
+        amt = statistics.median(amts)
+        subs.append((last, amt, sorted(months)))
+    streaming = [s for s in subs if _STREAMING.search(s[0]["description"])]
+    for last, amt, months in subs:
+        since = date.fromisoformat(months[0] + "-01").strftime("%B")
+        quiet = last["date"] < (t - timedelta(days=35)).isoformat()
+        extra = (f" You pay for {len(streaming)} streaming services ({', '.join(s[0]['description'] for s in streaming)}); "
+                 "most people only watch one at a time." if len(streaming) >= 2 and _STREAMING.search(last["description"]) else "")
+        flags.append({"type": "subscription", "severity": "low", "category": last["category"], "amount": round(amt),
+                      "title": f"{last['description']}: ₹{round(amt):,} a month (₹{round(amt * 12):,} a year)",
+                      "why": f"Charged in {len(months)} month{'s' if len(months) > 1 else ''} since {since}"
+                             f"{', last on ' + _fmt_date(last['date']) if quiet else ''}. Subscriptions are easy to forget: "
+                             f"if you haven't used it in the last few weeks, cancelling saves ₹{round(amt * 12):,} a year.{extra}"})
+
+    # 5) Small leaks: many small purchases of the same kind, or fees
+    leak_groups = {}
+    for r in recent:
+        k = "fees" if _FEE_WORDS.search(r["description"]) else _key(r["description"])
+        leak_groups.setdefault(k, []).append(r)
+    for k, rs in leak_groups.items():
+        amts = [r["amount"] for r in rs]
+        is_fee = k == "fees"
+        if (is_fee and len(rs) >= 3) or (len(rs) >= 6 and statistics.median(amts) <= 150 and sum(amts) >= 500):
+            total, days = sum(amts), (hi - lo).days + 1
+            label = "Delivery, platform and convenience fees" if is_fee else rs[-1]["description"]
+            flags.append({"type": "leak", "severity": "medium" if total >= 1000 else "low", "category": rs[-1]["category"],
+                          "amount": round(total),
+                          "title": f"{label}: ₹{round(total):,} in small amounts",
+                          "why": f"{len(rs)} charges averaging ₹{round(total / len(rs)):,} in the last {days} days. Each one is small, "
+                                 f"but at this rate they add up to about ₹{round(total / days * 365):,} a year. "
+                                 + ("Ordering less often, or picking up yourself, removes them entirely." if is_fee
+                                    else "Try a weekly cap or buying in bulk.")})
+
+    order = {"high": 0, "medium": 1, "low": 2}
+    flags.sort(key=lambda f: (order[f["severity"]], -f["amount"]))
+    return flags
+
+
+def needs_wants(lo=None, hi=None, income=None):
+    """Split spending into needs and wants, and compare with the 50/30/20 guideline."""
+    t = db.today()
+    hi = hi or t
+    lo = lo or hi.replace(day=1)
+    rows = db.rows_between(lo.isoformat(), hi.isoformat())
+    out = {"need": 0.0, "want": 0.0}
+    cats = {}
+    for r in rows:
+        kind = need_or_want(r["category"], r["description"])
+        out[kind] += r["amount"]
+        cats.setdefault(r["category"], {"category": r["category"], "kind": kind, "amount": 0})
+        cats[r["category"]]["amount"] += r["amount"]
+    total = out["need"] + out["want"]
+    res = {"needs": round(out["need"]), "wants": round(out["want"]), "total": round(total),
+           "wants_pct": round(out["want"] / total * 100) if total else 0,
+           "categories": sorted(({**c, "amount": round(c["amount"])} for c in cats.values()), key=lambda c: -c["amount"]),
+           "income": income}
+    if income:
+        res["guideline"] = {"needs": round(income * .5), "wants": round(income * .3), "savings": round(income * .2)}
+    return res
+
+
+# ======================================================================
+# History for budget planning
+# ======================================================================
+def monthly_history(months=3):
+    """Per-category totals for up to `months` complete months before this one that have any spending."""
+    t = db.today()
+    first = t.replace(day=1)
+    out = []
+    d = first
+    for _ in range(months):
+        d = (d - timedelta(days=1)).replace(day=1)
+        rows = db.month_rows(month_key(d))
+        if not rows:
+            continue
+        if out and min(int(r["date"][8:]) for r in rows) > 3 and not db.month_rows(month_key((d - timedelta(days=1)).replace(day=1))):
+            continue  # the month the data starts in is only partly covered: it would understate spending
+        per = {}
+        for r in rows:
+            per[r["category"]] = per.get(r["category"], 0) + r["amount"]
+        out.append({"month": month_key(d), "total": round(sum(per.values())), "categories": {k: round(v) for k, v in per.items()}})
+    if not out:  # a brand-new user: use this month's pace so there is still something to plan from
+        s = summary()
+        if s["txn_count"] and s["days_elapsed"] >= 7:
+            k = s["days_in_month"] / s["days_elapsed"]
+            out.append({"month": s["month"] + " (projected)", "total": s["projected"],
+                        "categories": {c["category"]: round(c["spent"] * k) for c in s["categories"] if c["spent"]}})
+    return out
+
+
+def category_averages(hist):
+    cats = {}
+    for h in hist:
+        for c, v in h["categories"].items():
+            cats[c] = cats.get(c, 0) + v
+    return {c: v / len(hist) for c, v in cats.items()} if hist else {}
+
+
+# ======================================================================
+# Financial health score (0-100) with its reasoning
+# ======================================================================
+def health_score(income=None):
+    s = summary()
+    hist = monthly_history(3)
+    avg_spend = sum(h["total"] for h in hist) / len(hist) if hist else s["projected"]
+    parts = []
+
+    # Savings rate (30)
+    if income:
+        rate = (income - avg_spend) / income
+        pts = round(max(0, min(rate / .2, 1)) * 30)
+        parts.append({"name": "Savings rate", "points": pts, "max": 30,
+                      "why": f"You spend about ₹{round(avg_spend):,} a month of your ₹{round(income):,} income, saving about "
+                             f"{max(round(rate * 100), 0)}%. The usual target is 20% or more."})
+    else:
+        parts.append({"name": "Savings rate", "points": 15, "max": 30,
+                      "why": "Add your monthly income on the Plan page to score this properly (half marks for now)."})
+
+    # Budget adherence (25)
+    budgeted = [c for c in s["categories"] if c["budget"]]
+    if budgeted and s["txn_count"]:
+        k = s["days_in_month"] / max(s["days_elapsed"], 1) if s["is_current"] else 1
+        within = [c for c in budgeted if c["spent"] * k <= c["budget"]]
+        pts = round(len(within) / len(budgeted) * 25)
+        over = [c["category"] for c in budgeted if c not in within]
+        parts.append({"name": "Sticking to budgets", "points": pts, "max": 25,
+                      "why": f"{len(within)} of {len(budgeted)} categories are on track to stay within their limit this month"
+                             + (f"; {', '.join(over[:3])} {'is' if len(over) == 1 else 'are'} heading over." if over else ".")})
+    else:
+        parts.append({"name": "Sticking to budgets", "points": 12, "max": 25, "why": "Not enough data this month yet (half marks)."})
+
+    # Needs vs wants (20)
+    nw = needs_wants(income=income)
+    if nw["total"]:
+        share = nw["wants_pct"]
+        pts = 20 if share <= 35 else round(max(0, 20 - (share - 35) * 0.8))
+        parts.append({"name": "Needs vs wants", "points": pts, "max": 20,
+                      "why": f"Wants are {share}% of what you've spent this month. Keeping wants to about a third of spending "
+                             "leaves room for savings."})
+    else:
+        parts.append({"name": "Needs vs wants", "points": 10, "max": 20, "why": "No spending this month yet (half marks)."})
+
+    # Unusual spending (15)
+    flags = spending_flags()
+    serious = [f for f in flags if f["severity"] in ("high", "medium")]
+    pts = max(0, 15 - 4 * len([f for f in flags if f["severity"] == "high"]) - 2 * len([f for f in flags if f["severity"] == "medium"]))
+    parts.append({"name": "Unusual spending", "points": pts, "max": 15,
+                  "why": "No unusual spending in the last 30 days." if not serious else
+                  f"{len(serious)} item{'s' if len(serious) > 1 else ''} flagged in the last 30 days (see Unusual spending)."})
+
+    # Safety net (10)
+    goals = db.list_goals()
+    ef = next((g for g in goals if "emergency" in g["name"].lower()), None)
+    if ef:
+        pct = min(ef["saved"] / ef["target"], 1)
+        months_cover = ef["saved"] / avg_spend if avg_spend else 0
+        parts.append({"name": "Emergency fund", "points": round(pct * 10), "max": 10,
+                      "why": f"Your emergency fund is {round(pct * 100)}% of its ₹{round(ef['target']):,} target, about "
+                             f"{months_cover:.1f} month{'s' if round(months_cover, 1) != 1 else ''} of spending. Aim for 3 to 6 months."})
+    else:
+        parts.append({"name": "Emergency fund", "points": 0, "max": 10,
+                      "why": "No emergency fund goal yet. Add one on the Plan page: 3 to 6 months of expenses is the usual aim."})
+
+    score = sum(p["points"] for p in parts)
+    grade = "Excellent" if score >= 85 else "Good" if score >= 70 else "Fair" if score >= 50 else "Needs attention"
+    weakest = min(parts, key=lambda p: p["points"] / p["max"])
+    return {"score": score, "grade": grade, "parts": parts,
+            "focus": f"Biggest opportunity: {weakest['name'].lower()}. {weakest['why']}"}

@@ -111,10 +111,11 @@ class ApiTests(unittest.TestCase):
         self.assertIn("Food & Dining", left)
 
     def test_investment_guardrail(self):
-        a = self.c.post("/api/chat", json={"question": "which mutual fund should I buy?"}).get_json()["answer"]
-        self.assertIn("not investment", a)
+        a = self.c.post("/api/chat", json={"question": "which mutual fund should I buy?"}).get_json()
+        self.assertIn("does not give investment", a["answer"])
+        self.assertEqual(a["kind"], "declined")
         b = self.c.post("/api/chat", json={"question": "should I buy bitcoin?"}).get_json()["answer"]
-        self.assertIn("not investment", b)
+        self.assertIn("does not give investment", b)
 
     def test_insights(self):
         r = self.c.get("/api/insights?refresh=1").get_json()
@@ -153,7 +154,7 @@ class GeminiPathTests(unittest.TestCase):
     def test_gemini_failure_falls_back(self):
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "x"}), \
              mock.patch("ai.requests.post", side_effect=RuntimeError("quota")):
-            answer, eng = ai.chat("how much did I spend this month?")
+            answer, eng, _ = ai.chat("how much did I spend this month?")
         self.assertEqual(eng, "rules")
         self.assertIn("₹", answer)
 
@@ -208,9 +209,10 @@ class RegressionTests(unittest.TestCase):
 
     def test_guardrail_blocks_before_gemini(self):
         with mock.patch.object(ai, "_gemini") as g:
-            ans, _ = ai.chat("should I invest in bitcoin?")
+            ans, _, kind = ai.chat("should I invest in bitcoin?")
         g.assert_not_called()
         self.assertIn("licensed financial advisor", ans)
+        self.assertEqual(kind, "declined")
 
     def test_plural_keywords(self):
         self.assertEqual(ai.categorize_rules("2 shirts"), "Shopping")
@@ -646,6 +648,174 @@ class AccountPageTests(unittest.TestCase):
 
     def test_guest_cannot_change_password(self):
         self.assertEqual(new_client().post("/api/me/password", json={"current": "x", "new": "new password 22"}).status_code, 403)
+
+
+
+SAMPLE_CSV = """Some Bank - account statement
+Account: XXXX1234
+
+Txn Date,Narration,Ref No,Withdrawal Amt,Deposit Amt,Balance
+01/11/2026,NEFT/CR/1/ACME LTD/SALARY,1,,45000.00,90000.00
+02/11/2026,UPI/DR/412345678901/SWIGGY/YESB/swiggy@ybl/Order,2,"1,250.50",,88749.50
+03/11/2026,UPI/DR/412345678902/UBER INDIA/AXIS/uber@axisbank/Ride,3,230.00,,88519.50
+03/11/2026,UPI/DR/412345678903/NETFLIX/HDFC/netflix@hdfcbank/Subscription,4,199.00,,88320.50
+"""
+
+
+class LiteracyTests(unittest.TestCase):
+    def test_classification(self):
+        for q, want in [("what is compound interest?", "learn"), ("how does a SIP work?", "learn"),
+                        ("what is a credit score", "learn"), ("how to use UPI safely", "learn"),
+                        ("what is an emergency fund", "learn"), ("what is a mutual fund", "learn"),
+                        ("which stock should I buy?", "decline"), ("what is the best mutual fund", "decline"),
+                        ("should I take a personal loan", "decline"), ("help me save income tax", "decline"),
+                        ("how much did I spend on taxi?", "budget"), ("how can I save more?", "budget")]:
+            with self.subTest(q=q):
+                self.assertEqual(ai.classify_question(q), want)
+
+    def test_explains_with_disclaimer_without_gemini(self):
+        c = new_client()
+        r = c.post("/api/chat", json={"question": "How does compound interest work?"}).get_json()
+        self.assertEqual(r["kind"], "learn")
+        self.assertIn("interest on your interest", r["answer"])
+        self.assertIn(ai.DISCLAIMER, r["answer"])
+        r = c.post("/api/chat", json={"question": "credit score", "mode": "learn"}).get_json()
+        self.assertEqual(r["kind"], "learn")
+        self.assertIn("CIBIL", r["answer"])
+
+    def test_learn_mode_still_declines_personal_advice(self):
+        r = new_client().post("/api/chat", json={"question": "which stock should I buy", "mode": "learn"}).get_json()
+        self.assertEqual(r["kind"], "declined")
+
+    def test_gemini_literacy_prompt_forbids_recommendations(self):
+        with mock.patch.object(ai, "_gemini", return_value="An emergency fund is money for surprises.") as g:
+            text, src = ai.explain("what is an emergency fund")
+        self.assertEqual(src, "gemini")
+        self.assertIn("Do NOT recommend", g.call_args.kwargs["system"])
+        self.assertTrue(text.endswith(ai.DISCLAIMER))
+
+
+class StatementTests(unittest.TestCase):
+    def setUp(self):
+        self.c = new_client(guest=False)
+        self.c.post("/api/auth/signup", json={"email": f"stmt{id(self)}@example.com", "password": "password 123"})
+
+    def _upload(self, data, name="statement.csv"):
+        import io
+        return self.c.post("/api/statement/parse", data={"file": (io.BytesIO(data), name)}, content_type="multipart/form-data")
+
+    def test_unrecognised_csv_without_gemini_says_so(self):
+        r = self._upload(b"hello world\nnothing here")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("date and amount columns", r.get_json()["error"])
+
+    def test_helpers(self):
+        import statement
+        self.assertEqual(statement.parse_amount("₹1,234.50"), 1234.5)
+        self.assertEqual(statement.parse_amount("(450)"), -450)
+        self.assertEqual(str(statement.parse_date("12-Nov-26 10:22")), "2026-11-12")
+        self.assertEqual(statement.clean_description("UPI/DR/412345678901/SWIGGY/YESB/swiggy@ybl/Order"), "Swiggy")
+        self.assertEqual(statement.clean_description("UPI/DR/1/SWIGGY/YESB/swiggy@ybl/Delivery fee"), "Swiggy delivery fee")
+
+    def test_csv_upload_review_and_import(self):
+        with mock.patch.object(db, "today", return_value=__import__("datetime").date(2026, 11, 26)):
+            r = self._upload(SAMPLE_CSV.encode())
+            self.assertEqual(r.status_code, 200, r.get_json())
+            rows = r.get_json()["rows"]
+            self.assertEqual(len(rows), 4)
+            salary = next(x for x in rows if x["type"] == "credit")
+            self.assertFalse(salary["include"])  # money in is not an expense
+            swiggy = next(x for x in rows if x["description"] == "Swiggy")
+            self.assertEqual((swiggy["amount"], swiggy["category"], swiggy["date"]), (1250.5, "Food & Dining", "2026-11-02"))
+            self.assertEqual(next(x for x in rows if "Uber" in x["description"])["category"], "Transport")
+            # the user fixes a category in the review table before saving
+            chosen = [dict(x, category="Entertainment") if "Netflix" in x["description"] else x for x in rows if x["include"]]
+            imp = self.c.post("/api/statement/import", json={"rows": chosen})
+            self.assertEqual(imp.status_code, 201)
+            self.assertEqual(imp.get_json()["imported"], 3)
+            again = self._upload(SAMPLE_CSV.encode()).get_json()["rows"]
+            self.assertTrue(all(not x["include"] for x in again))  # already imported rows are unticked
+        items = self.c.get("/api/expenses?month=2026-11").get_json()
+        self.assertEqual({x["source"] for x in items}, {"statement"})
+
+    def test_one_batched_gemini_call_categorises_all_rows(self):
+        reply = '{"c": ["Food & Dining", "Transport", "Entertainment"]}'
+        with mock.patch.object(ai, "gemini_enabled", return_value=True), mock.patch.object(ai, "_gemini", return_value=reply) as g:
+            r = self._upload(SAMPLE_CSV.encode()).get_json()
+        self.assertEqual(g.call_count, 1)
+        self.assertEqual(r["engine"], "gemini")
+
+    def test_pdf_and_image_go_to_gemini_as_files(self):
+        out = '{"rows": [{"date": "2026-11-02", "description": "Zomato", "amount": 420, "type": "debit", "category": "Food & Dining"}]}'
+        with mock.patch.object(ai, "gemini_enabled", return_value=True), mock.patch.object(ai, "_gemini", return_value=out) as g:
+            r = self._upload(b"%PDF-1.4 fake", "statement.pdf").get_json()
+        self.assertEqual(r["rows"][0]["description"], "Zomato")
+        self.assertEqual(g.call_args.kwargs["parts"][0]["inline_data"]["mime_type"], "application/pdf")
+        with mock.patch.object(ai, "gemini_enabled", return_value=False):
+            r = self._upload(b"\x89PNG fake", "shot.png")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("needs Gemini", r.get_json()["error"])
+
+    def test_sample_statement_and_validation(self):
+        r = self.c.post("/api/statement/parse?sample=1").get_json()
+        self.assertGreater(r["spend_count"], 100)
+        self.assertEqual(self.c.get("/api/statement/sample.csv").status_code, 200)
+        self.assertEqual(self._upload(b"hello", "notes.docx").status_code, 400)
+        self.assertEqual(self.c.post("/api/statement/import", json={"rows": [{"amount": -1, "description": "x"}]}).status_code, 400)
+
+
+class FlagsAndPlanningTests(unittest.TestCase):
+    def setUp(self):
+        self.c = new_client()  # demo data includes a big one-off, a double charge, fees and subscriptions
+
+    def test_flags_explain_themselves(self):
+        r = self.c.get("/api/flags").get_json()
+        types = {f["type"] for f in r["flags"]}
+        self.assertTrue({"outlier", "duplicate", "subscription", "leak"} <= types, types)
+        out = next(f for f in r["flags"] if f["type"] == "outlier")
+        self.assertIn("your usual", out["title"])
+        self.assertTrue(all(f["why"] for f in r["flags"]))
+        nw = r["needs_wants"]
+        self.assertEqual(nw["needs"] + nw["wants"], nw["total"])
+        self.assertIn("guideline", nw)  # demo accounts have an income
+
+    def test_health_score(self):
+        h = self.c.get("/api/health-score").get_json()
+        self.assertTrue(0 <= h["score"] <= 100)
+        self.assertEqual(h["score"], sum(p["points"] for p in h["parts"]))
+        self.assertTrue(all(p["why"] for p in h["parts"]))
+
+    def test_suggest_budget_respects_income(self):
+        self.assertEqual(self.c.put("/api/income", json={"income": 20000}).status_code, 200)
+        b = self.c.get("/api/budget/suggest").get_json()
+        self.assertEqual(b["engine"], "rules")
+        self.assertTrue(all(x["reason"] for x in b["categories"]))
+        self.assertEqual(b["total"], sum(x["limit"] for x in b["categories"]))
+        self.assertEqual(self.c.put("/api/income", json={"income": "lots"}).status_code, 400)
+
+    def test_bad_gemini_budget_falls_back(self):
+        db.set_user(newest_user_id())  # the demo user created in setUp
+        try:
+            with mock.patch.object(ai, "_gemini", return_value='{"limits": {"Food & Dining": {"limit": 999999}}}'):
+                plan, src = ai.suggest_budget(30000)
+        finally:
+            db.clear_user()
+        self.assertEqual(src, "rules")  # an out-of-range model answer is ignored
+        self.assertLess(next(x for x in plan["categories"] if x["category"] == "Food & Dining")["limit"], 999999)
+
+    def test_savings_plan(self):
+        g = self.c.post("/api/goals", json={"name": "Trip", "target": 10000,
+                                            "deadline": (db.today() + __import__("datetime").timedelta(days=100)).isoformat()}).get_json()
+        p = self.c.get(f"/api/goals/{g['id']}/plan").get_json()
+        self.assertGreater(p["monthly_needed"], 0)
+        self.assertLessEqual(len(p["cuts"]), 3)
+        self.assertIn("a month", p["text"])
+        self.assertEqual(self.c.get("/api/goals/999999/plan").status_code, 404)
+
+    def test_report_and_new_pages_render(self):
+        for path in ("/report", "/import", "/report?month=2020-01"):
+            with self.subTest(path=path):
+                self.assertEqual(self.c.get(path).status_code, 200)
 
 
 if __name__ == "__main__":

@@ -47,6 +47,12 @@
     </form>
     <p class="muted small" style="margin-top:8px">Say several expenses at once, or set a goal like “save 10000 by March”.</p>
   </section>
+
+  <a class="card card-tight import-link" href="/import">
+    <span style="font-size:28px" aria-hidden="true">📄</span>
+    <span style="flex:1"><b>Import a bank or UPI statement</b><br><span class="muted small">CSV, PDF or a screenshot. Gemini categorises every row; you review before saving.</span></span>
+    <span class="muted">›</span>
+  </a>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='add.js') }}"></script>{% endblock %}

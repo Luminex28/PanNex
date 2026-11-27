@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block bodyclass %}wide{% endblock %}
+{% block content %}
+<header class="head">
+  <a href="/add" aria-label="Back to add" style="font-size:28px;line-height:1;padding-right:4px">‹</a>
+  <div class="titles"><h1 class="large-title">Import statement</h1>
+    <p class="subtitle">Upload a bank or UPI statement. Gemini reads it and sorts every row into a category.</p></div>
+  <span class="pill {{ 'live' if ai_live else '' }}">{{ 'Gemini on' if ai_live else 'Rules mode' }}</span>
+</header>
+
+<div class="stack">
+  <section class="card" id="pick">
+    <label class="drop" id="drop" for="file">
+      <span class="big-emoji" aria-hidden="true">📄</span>
+      <b>Drop a file here or tap to choose</b>
+      <span class="muted small">CSV export, PDF statement, or a screenshot of your UPI app history (PNG/JPG, up to 8 MB)</span>
+      <input type="file" id="file" accept=".csv,.txt,.pdf,image/png,image/jpeg,image/webp,image/heic" hidden>
+    </label>
+    <div class="import-actions">
+      <button class="btn primary" id="sample">Try a sample UPI statement</button>
+      <a class="btn" href="/api/statement/sample.csv" download>Download the sample CSV</a>
+    </div>
+    {% if not ai_live %}<p class="muted small" style="margin-top:10px">Rules mode: CSV files work offline. Reading PDFs and screenshots needs a Gemini key.</p>{% endif %}
+    <p class="muted small" style="margin-top:6px">Nothing is saved until you review the rows and press Save. Money coming in (salary, refunds) is left out by default.</p>
+  </section>
+
+  <section class="card" id="busy" hidden><p class="muted" id="busy-text">Reading your statement…</p><div class="track" style="margin-top:12px"><div class="fill busy-fill"></div></div></section>
+
+  <section id="review" hidden>
+    <div class="card card-tight review-head">
+      <div><b id="r-title"></b><div class="muted small" id="r-sub"></div></div>
+      <span class="pill" id="r-engine"></span>
+    </div>
+    <div class="review-tools">
+      <div class="segmented" id="filter" role="group" aria-label="Show">
+        <button aria-pressed="true" data-f="all">All</button><button aria-pressed="false" data-f="in">Selected</button><button aria-pressed="false" data-f="skip">Skipped</button>
+      </div>
+      <label class="muted small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="all-box" checked> Select all spends</label>
+    </div>
+    <div class="card flush table-wrap">
+      <table class="review" id="table">
+        <thead><tr><th scope="col" aria-label="Include"></th><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Category</th><th scope="col" class="num">Amount</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="savebar">
+      <span id="r-total"></span>
+      <button class="btn" id="cancel">Start over</button>
+      <button class="btn primary" id="save">Save</button>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='import.js') }}"></script>{% endblock %}
