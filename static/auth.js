@@ -20,7 +20,7 @@ function setMode(m) {
   form.password.autocomplete = m === "login" ? "current-password" : "new-password";
   form.password.closest(".pw-wrap").hidden = m === "forgot"; form.password.required = m !== "forgot";
   if (form.password.type === "text") form.password.parentElement.querySelector(".pw-eye").click();  // hide again when switching
-  $("#pw-hint").hidden = m !== "signup"; $("#forgot-link").hidden = m !== "login"; $("#back-login").hidden = m !== "forgot";
+  $("#pw-hint").hidden = m !== "signup"; $("#forgot-link").hidden = m !== "login" || !window.CAN_RESET; $("#back-login").hidden = m !== "forgot";
   errEl.hidden = true; okEl.hidden = true;
 }
 $("#back-login").onclick = () => setMode("login");

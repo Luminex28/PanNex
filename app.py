@@ -5,6 +5,7 @@ import functools
 import hashlib
 import hmac
 import io
+import json
 import logging
 import math
 import os
@@ -30,12 +31,15 @@ except ImportError:
 
 logging.basicConfig(level=logging.INFO)
 app = Flask(__name__)
+DESKTOP = os.getenv("FINNEX_DESKTOP") == "1"  # set by the Linux desktop app, which runs this server locally
+DESKTOP_CONFIG = os.getenv("FINNEX_CONFIG", "")  # desktop only: JSON file holding the user's own Gemini key
+_DESKTOP_TOKEN = os.environ.pop("FINNEX_TOKEN", "")  # per-launch secret; the desktop window sends it as a cookie
 ASSET_V = str(int(time.time()))  # changes on every deploy/restart so browsers fetch fresh CSS and JS
 
 
 @app.context_processor
 def _asset_version():
-    return {"asset_v": ASSET_V}
+    return {"asset_v": ASSET_V, "desktop": DESKTOP, "can_reset": not DESKTOP or bool(os.getenv("SMTP_HOST"))}
 
 
 def _secret_key():
@@ -95,6 +99,8 @@ _PUBLIC_PATHS = {"/login", "/reset", "/api/health", "/sw.js", "/manifest.webmani
 def _gate():
     """CSRF header for API writes, sign-in requirement, and per-request current user."""
     path = request.path
+    if DESKTOP and _DESKTOP_TOKEN and not hmac.compare_digest(request.cookies.get("finnex_desktop", ""), _DESKTOP_TOKEN):
+        return err("FinNex desktop: open this from the FinNex app.", 403)  # other local programs and websites can't use it
     db.begin_request()
     if request.method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/"):
         if request.headers.get("X-BB") != "1":  # cross-site forms cannot set custom headers
@@ -172,7 +178,7 @@ def _log_result(amount, description, category, when, source):
 # ---------------- pages ----------------
 TABS = [("home", "/", "Dashboard", "i-grid"), ("insights", "/insights", "Insights", "i-chart"),
         ("add", "/add", "Add", "i-plus"), ("expenses", "/expenses", "Expenses", "i-list"),
-        ("assistant", "/assistant", "Assistant", "i-chat")]
+        ("split", "/split", "Split", "i-users"), ("assistant", "/assistant", "Assistant", "i-chat")]
 
 
 def _avatar_letter():
@@ -238,6 +244,11 @@ def page_expenses():
 @app.get("/assistant")
 def page_assistant():
     return _page("assistant", "assistant.html", "Assistant")
+
+
+@app.get("/split")
+def page_split():
+    return _page("split", "split.html", "Split bills")
 
 
 @app.get("/account")
@@ -699,6 +710,213 @@ def api_delete_category(name):
     return jsonify({"deleted": name, "moved_to": "Other"})
 
 
+# ---------------- split bills ----------------
+def _split_name(raw, what="Name", limit=40):
+    name = "".join(ch for ch in re.sub(r"\s+", " ", str(raw or "")).strip() if ch.isprintable())
+    if not name:
+        return None, f"{what} is required."
+    if len(name) > limit:
+        return None, f"{what} must be at most {limit} characters."
+    return name, None
+
+
+def _settle_up(net):
+    """Fewest payments that clear every balance: largest debtor pays largest creditor, repeat. net: {member_id: paise}."""
+    debt = sorted([[-v, m] for m, v in net.items() if v < 0], reverse=True)
+    cred = sorted([[v, m] for m, v in net.items() if v > 0], reverse=True)
+    out, i, j = [], 0, 0
+    while i < len(debt) and j < len(cred):
+        pay = min(debt[i][0], cred[j][0])
+        out.append({"from": debt[i][1], "to": cred[j][1], "amount": pay / 100})
+        debt[i][0] -= pay
+        cred[j][0] -= pay
+        i += debt[i][0] == 0
+        j += cred[j][0] == 0
+    return out
+
+
+def _split_view(group):
+    """Everything the Split page shows for one group: records, who paid what, each person's share and balance."""
+    gid = group["id"]
+    expenses, settlements = db.list_split_expenses(gid), db.list_split_settlements(gid)
+    members = {m["id"]: {**m, "paid": 0, "share": 0, "sent": 0, "received": 0} for m in group["members"]}
+    for e in expenses:
+        if e["paid_by"] in members:
+            members[e["paid_by"]]["paid"] += round(e["amount"] * 100)
+        for mid, share in e["shares"].items():
+            if mid in members:
+                members[mid]["share"] += round(share * 100)
+        e["shares"] = {str(k): v for k, v in e["shares"].items()}
+    for s in settlements:
+        if s["from_member"] in members:
+            members[s["from_member"]]["sent"] += round(s["amount"] * 100)
+        if s["to_member"] in members:
+            members[s["to_member"]]["received"] += round(s["amount"] * 100)
+    net = {mid: m["paid"] - m["share"] + m["sent"] - m["received"] for mid, m in members.items()}
+    for mid, m in members.items():
+        m.update(paid=m["paid"] / 100, share=m["share"] / 100, sent=m["sent"] / 100, received=m["received"] / 100, balance=net[mid] / 100)
+    return {**group, "members": list(members.values()), "expenses": expenses, "settlements": settlements,
+            "settle_up": _settle_up(net), "total": round(sum(e["amount"] for e in expenses), 2)}
+
+
+def _split_group_or_404(gid):
+    group = db.get_split_group(gid)
+    return (group, None) if group else (None, err("Group not found.", 404))
+
+
+@app.get("/api/split")
+def api_split_groups():
+    return jsonify(db.list_split_groups())
+
+
+@app.post("/api/split/groups")
+def api_split_add_group():
+    """{"name": "Flat 302", "people": 4, "names": ["You", "Rahul", ...]}: names are optional and padded with Person 2, 3..."""
+    d = request.get_json(silent=True) or {}
+    name, e = _split_name(d.get("name") or "Our home", "Group name")
+    if e:
+        return err(e)
+    try:
+        people = int(d.get("people"))
+    except (TypeError, ValueError):
+        return err("Number of people must be a whole number.")
+    if not 2 <= people <= db.MAX_SPLIT_MEMBERS:
+        return err(f"A group needs 2 to {db.MAX_SPLIT_MEMBERS} people.")
+    raw = d.get("names") if isinstance(d.get("names"), list) else []
+    names = []
+    for i in range(people):
+        given = str(raw[i]).strip() if i < len(raw) and raw[i] is not None else ""
+        n, e = _split_name(given or ("You" if i == 0 else f"Person {i + 1}"))
+        if e:
+            return err(e)
+        names.append(n)
+    if len({n.casefold() for n in names}) != len(names):
+        return err("Give each person a different name.")
+    gid = db.add_split_group(name, names)
+    return jsonify(_split_view(db.get_split_group(gid))), 201
+
+
+@app.get("/api/split/groups/<int:gid>")
+def api_split_group(gid):
+    group, e = _split_group_or_404(gid)
+    return e or jsonify(_split_view(group))
+
+
+@app.delete("/api/split/groups/<int:gid>")
+def api_split_delete_group(gid):
+    return jsonify({"deleted": db.delete_split_group(gid)})
+
+
+@app.post("/api/split/groups/<int:gid>/members")
+def api_split_add_member(gid):
+    group, e = _split_group_or_404(gid)
+    if e:
+        return e
+    name, e = _split_name((request.get_json(silent=True) or {}).get("name"))
+    if e:
+        return err(e)
+    if len(group["members"]) >= db.MAX_SPLIT_MEMBERS:
+        return err(f"A group can have up to {db.MAX_SPLIT_MEMBERS} people.")
+    if name.casefold() in {m["name"].casefold() for m in group["members"]}:
+        return err("Someone in this group already has that name.", 409)
+    db.add_split_member(gid, name)
+    return jsonify(_split_view(db.get_split_group(gid))), 201
+
+
+@app.put("/api/split/groups/<int:gid>/members/<int:mid>")
+def api_split_rename_member(gid, mid):
+    group, e = _split_group_or_404(gid)
+    if e:
+        return e
+    name, e = _split_name((request.get_json(silent=True) or {}).get("name"))
+    if e:
+        return err(e)
+    if name.casefold() in {m["name"].casefold() for m in group["members"] if m["id"] != mid}:
+        return err("Someone in this group already has that name.", 409)
+    if not db.rename_split_member(gid, mid, name):
+        return err("Person not found.", 404)
+    return jsonify(_split_view(db.get_split_group(gid)))
+
+
+@app.delete("/api/split/groups/<int:gid>/members/<int:mid>")
+def api_split_delete_member(gid, mid):
+    group, e = _split_group_or_404(gid)
+    if e:
+        return e
+    if len(group["members"]) <= 2:
+        return err("A group needs at least 2 people.")
+    if db.member_in_use(gid, mid):
+        return err("This person is part of recorded expenses or payments. Delete those first.", 409)
+    if not db.delete_split_member(gid, mid):
+        return err("You can't remove yourself from the group.", 400)
+    return jsonify(_split_view(db.get_split_group(gid)))
+
+
+@app.post("/api/split/groups/<int:gid>/expenses")
+def api_split_add_expense(gid):
+    """{"description", "amount", "category", "date", "paid_by": member id, "members": [member ids taking part]}."""
+    group, e = _split_group_or_404(gid)
+    if e:
+        return e
+    d = request.get_json(silent=True) or {}
+    v, e = _clean_expense({**d, "category": d.get("category") or "Other"})
+    if e:
+        return e
+    if v["category"] not in db.user_categories():
+        v["category"] = ai.categorize_rules(v["description"])
+    ids = {m["id"] for m in group["members"]}
+    try:
+        paid_by = int(d.get("paid_by"))
+        members = sorted({int(x) for x in (d.get("members") or [])})
+    except (TypeError, ValueError):
+        return err("Pick who paid and who is sharing.")
+    if paid_by not in ids:
+        return err("Pick who paid from the group.")
+    if not members or not set(members) <= ids:
+        return err("Pick at least one person sharing this expense.")
+    db.add_split_expense(gid, v["description"], v["amount"], v["category"], v["date"], paid_by, members)
+    return jsonify(_split_view(db.get_split_group(gid))), 201
+
+
+@app.delete("/api/split/groups/<int:gid>/expenses/<int:sid>")
+def api_split_delete_expense(gid, sid):
+    if not db.delete_split_expense(gid, sid):
+        return err("Expense not found.", 404)
+    group, e = _split_group_or_404(gid)
+    return e or jsonify(_split_view(group))
+
+
+@app.post("/api/split/groups/<int:gid>/settlements")
+def api_split_settle(gid):
+    """Record a repayment: {"from": member id, "to": member id, "amount", "date"}."""
+    group, e = _split_group_or_404(gid)
+    if e:
+        return e
+    d = request.get_json(silent=True) or {}
+    ids = {m["id"] for m in group["members"]}
+    try:
+        frm, to, amount = int(d.get("from")), int(d.get("to")), float(d.get("amount"))
+    except (TypeError, ValueError):
+        return err("Pick who paid whom and enter an amount.")
+    if frm not in ids or to not in ids or frm == to:
+        return err("Pick two different people from the group.")
+    if not math.isfinite(amount) or not 0 < amount <= 10_000_000:
+        return err("Amount must be between 0 and 1,00,00,000.")
+    when = d.get("date") or db.today().isoformat()
+    if not _valid_date(when):
+        return err("Date must be YYYY-MM-DD and not in the future.")
+    db.add_split_settlement(gid, frm, to, round(amount, 2), when)
+    return jsonify(_split_view(group)), 201
+
+
+@app.delete("/api/split/groups/<int:gid>/settlements/<int:sid>")
+def api_split_delete_settlement(gid, sid):
+    if not db.delete_split_settlement(gid, sid):
+        return err("Payment not found.", 404)
+    group, e = _split_group_or_404(gid)
+    return e or jsonify(_split_view(group))
+
+
 # ---------------- budgets ----------------
 @app.get("/api/budgets")
 def api_budgets():
@@ -868,6 +1086,56 @@ def api_chat():
         return err("Ask me something about your budget.")
     answer, engine, kind = ai.chat(q[:500], mode="learn" if d.get("mode") == "learn" else "auto")
     return jsonify({"answer": answer, "engine": engine, "kind": kind})
+
+
+@app.post("/api/transcribe")
+@rate_limited
+def api_transcribe():
+    """Recorded voice note (raw audio body) to text with Gemini. Used where the browser has no speech recognition."""
+    audio = request.get_data(cache=False)
+    if len(audio) > 4 * 1024 * 1024:
+        return err("That recording is too long. Keep it under a minute.")
+    if not ai.gemini_enabled():
+        return err("Voice input needs a Gemini API key." + (" Add one on the Account page." if DESKTOP else ""), 503)
+    text = ai.transcribe(audio, request.content_type or "")
+    if not text:
+        return err("Couldn't hear that. Try again or type it.", 422)
+    return jsonify({"text": text})
+
+
+@app.get("/api/desktop/settings")
+def api_desktop_settings():
+    if not DESKTOP:
+        return err("Not available.", 404)
+    key = os.getenv("GEMINI_API_KEY", "")
+    return jsonify({"gemini_key_set": bool(key), "gemini_key_hint": ("…" + key[-4:]) if len(key) > 8 else ""})
+
+
+@app.put("/api/desktop/settings")
+def api_desktop_settings_save():
+    """Desktop app: save (or clear) the user's own Gemini key in the local config file and use it right away."""
+    if not DESKTOP:
+        return err("Not available.", 404)
+    key = str((request.get_json(silent=True) or {}).get("gemini_key", "")).strip()
+    if key and not re.fullmatch(r"[A-Za-z0-9_.\-]{20,200}", key):
+        return err("That doesn't look like a Gemini API key.")
+    cfg = {}
+    if DESKTOP_CONFIG and os.path.exists(DESKTOP_CONFIG):
+        try:
+            cfg = json.load(open(DESKTOP_CONFIG))
+        except (OSError, ValueError):
+            cfg = {}
+    cfg["GEMINI_API_KEY"] = key
+    if DESKTOP_CONFIG:
+        os.makedirs(os.path.dirname(DESKTOP_CONFIG), exist_ok=True)
+        fd = os.open(DESKTOP_CONFIG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(cfg, f)
+    if key:
+        os.environ["GEMINI_API_KEY"] = key
+    else:
+        os.environ.pop("GEMINI_API_KEY", None)
+    return api_desktop_settings()
 
 
 @app.post("/api/reset-demo")

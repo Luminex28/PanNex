@@ -30,7 +30,8 @@
     </section>
 
     <section aria-label="Category">
-      <div class="section-title" style="padding-left:4px">Tap a category to add</div>
+      <div class="cats-head"><div class="section-title" style="padding:0">Tap a category to add</div>
+        <button type="button" class="link-btn" id="new-cat-link">+ New category</button></div>
       <div class="cats" id="cats"></div>
       <div class="noteline" style="margin-top:14px">
         <input class="field" id="note" maxlength="80" placeholder="Add a note (optional)" aria-label="Note">
@@ -54,5 +55,16 @@
     <span class="muted">›</span>
   </a>
 </div>
+<dialog class="sheet" id="cat-sheet" aria-labelledby="cat-sheet-title"><form method="dialog" id="cat-form" autocomplete="off">
+  <h2 id="cat-sheet-title">New category</h2>
+  <label>Name<input class="field" name="name" maxlength="30" placeholder="e.g. Pets, Rent, Gym" required></label>
+  <label>Monthly budget ₹ (optional)<input class="field" name="budget" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+  <div><div class="muted small" style="margin-bottom:6px">Icon</div><div class="pick-grid" id="icon-grid"></div></div>
+  <div><div class="muted small" style="margin-bottom:6px">Colour</div><div class="swatches" id="color-grid"></div></div>
+  <div class="actions">
+    <button class="btn" value="cancel" formnovalidate>Cancel</button>
+    <button class="btn primary" value="save">Add category</button>
+  </div>
+</form></dialog>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='add.js', v=asset_v) }}"></script>{% endblock %}

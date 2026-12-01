@@ -30,5 +30,5 @@ $("#mode").addEventListener("click", (e) => { const b = e.target.closest("button
 $("#form").addEventListener("submit", (e) => { e.preventDefault(); const q = $("#q").value.trim(); if (q) { $("#q").value = ""; ask(q); } });
 $("#chips").addEventListener("click", (e) => { if (e.target.matches(".chip")) ask(e.target.textContent); });
 $("#learn-chips").addEventListener("click", (e) => { if (e.target.matches(".chip")) ask(e.target.textContent); });
-setupMic($("#mic"), (t) => { $("#q").value = t; $("#form").requestSubmit(); }, () => toast("Couldn't hear that", { kind: "bad" }));
+setupMic($("#mic"), (t, review) => { $("#q").value = t; if (review) $("#q").focus(); else $("#form").requestSubmit(); }, () => toast("Couldn't hear that", { kind: "bad" }));
 if (new URLSearchParams(location.search).get("mode") === "learn") setMode("learn");

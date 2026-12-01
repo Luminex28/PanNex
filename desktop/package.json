@@ -1,0 +1,119 @@
+{
+  "name": "finnex",
+  "productName": "FinNex",
+  "version": "1.1.0",
+  "description": "AI-powered personal finance and budgeting assistant",
+  "homepage": "https://github.com/Luminex28/budgetbuddy",
+  "author": {
+    "name": "FinNex",
+    "email": "finnex@localhost"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "desktopName": "finnex.desktop",
+  "scripts": {
+    "start": "electron .",
+    "build": "./build.sh linux",
+    "build:win": "./build.sh windows"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.finnex.desktop",
+    "productName": "FinNex",
+    "executableName": "finnex",
+    "artifactName": "FinNex-${version}-${arch}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "loading.html",
+      "icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/backend",
+        "to": "backend",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "asar": true,
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb",
+        "pacman"
+      ],
+      "icon": "icon.png",
+      "syncDesktopName": true,
+      "category": "Office",
+      "synopsis": "AI-powered personal finance and budgeting assistant",
+      "description": "Track expenses, plan budgets, import bank and UPI statements, and ask questions about your money. Works offline; add your own Gemini API key for AI features.",
+      "maintainer": "FinNex <finnex@localhost>",
+      "vendor": "FinNex",
+      "desktop": {
+        "entry": {
+          "Name": "FinNex",
+          "GenericName": "Finance Assistant",
+          "Comment": "AI-powered personal finance and budgeting assistant",
+          "Keywords": "budget;expenses;money;finance;savings;"
+        }
+      }
+    },
+    "deb": {
+      "packageCategory": "utils",
+      "priority": "optional"
+    },
+    "rpm": {
+      "packageCategory": "Applications/Productivity"
+    },
+    "pacman": {
+      "packageCategory": "office",
+      "depends": [
+        "gtk3",
+        "nss",
+        "alsa-lib",
+        "libxss",
+        "libxtst",
+        "libnotify",
+        "xdg-utils",
+        "at-spi2-core",
+        "util-linux-libs",
+        "libsecret",
+        "mesa"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable",
+        "zip"
+      ],
+      "icon": "icon.png",
+      "executableName": "FinNex",
+      "legalTrademarks": "FinNex"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "FinNex",
+      "artifactName": "FinNex-Setup-${version}-${arch}.${ext}",
+      "deleteAppDataOnUninstall": false,
+      "uninstallDisplayName": "FinNex"
+    },
+    "portable": {
+      "artifactName": "FinNex-Portable-${version}-${arch}.${ext}"
+    }
+  }
+}

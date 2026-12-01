@@ -52,6 +52,7 @@ _LEGACY_COLORS = dict(zip(["#ff9500", "#34c759", "#007aff", "#ff2d55", "#ffb400"
                           ["#059669", "#166534", "#0284C7", "#DC2626", "#65A30D", "#7C3AED", "#4F46E5", "#0D9488", "#64748B", "#64748B"]))
 _LEGACY_COLORS.update({"#DB2777": "#DC2626", "#E11D48": "#991B1B"})  # pinks from the first green palette
 MAX_CUSTOM_CATEGORIES = 20
+_SPLIT_TABLES = ("split_shares", "split_settlements", "split_expenses", "split_members", "split_groups")  # children first
 _user = contextvars.ContextVar("bb_user_id", default=None)
 
 
@@ -267,6 +268,48 @@ CREATE TABLE IF NOT EXISTS goals (
     saved {_NUM} NOT NULL DEFAULT 0 CHECK (saved >= 0),
     deadline TEXT,
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS split_groups (
+    id {_ID},
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS split_members (
+    id {_ID},
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES split_groups(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    is_me INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS split_expenses (
+    id {_ID},
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES split_groups(id) ON DELETE CASCADE,
+    description TEXT NOT NULL,
+    amount {_NUM} NOT NULL CHECK (amount > 0),
+    category TEXT NOT NULL,
+    date TEXT NOT NULL,
+    paid_by INTEGER NOT NULL,
+    personal_expense_id INTEGER,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS split_shares (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    split_expense_id INTEGER NOT NULL REFERENCES split_expenses(id) ON DELETE CASCADE,
+    member_id INTEGER NOT NULL,
+    share {_NUM} NOT NULL,
+    PRIMARY KEY (split_expense_id, member_id)
+);
+CREATE TABLE IF NOT EXISTS split_settlements (
+    id {_ID},
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES split_groups(id) ON DELETE CASCADE,
+    from_member INTEGER NOT NULL,
+    to_member INTEGER NOT NULL,
+    amount {_NUM} NOT NULL CHECK (amount > 0),
+    date TEXT NOT NULL,
+    created_at TEXT NOT NULL
 )
 """
 
@@ -358,7 +401,7 @@ def set_password(user_id, password_hash):
 
 def delete_user(user_id):
     with conn() as c:
-        for t in ("expenses", "budgets", "recurring", "goals", "categories", "password_resets"):  # explicit: SQLite FK cascade needs a pragma
+        for t in _SPLIT_TABLES + ("expenses", "budgets", "recurring", "goals", "categories", "password_resets"):  # explicit: SQLite FK cascade needs a pragma
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (user_id,))
         c.execute("DELETE FROM users WHERE id=?", (user_id,))
 
@@ -440,13 +483,48 @@ def seed_demo(c, user_id):
     c.many("INSERT INTO expenses(user_id, date, amount, category, description, source, created_at) VALUES (?,?,?,?,?,?,?)", rows)
     c.execute("INSERT INTO goals(user_id, name, target, saved, deadline, created_at) VALUES (?,?,?,?,?,?)",
               (user_id, "Emergency fund", 20000, 6500, (t.replace(day=1) + timedelta(days=200)).isoformat(), now))
+    _seed_split_demo(c, user_id, t)
+
+
+def _seed_split_demo(c, user_id, t):
+    """A shared flat of four, so the Split tab has something to show in the demo."""
+    gid = c.insert("INSERT INTO split_groups(user_id, name, created_at) VALUES (?,?,?)", (user_id, "Flat 302", _now()))
+    ids = [c.insert("INSERT INTO split_members(user_id, group_id, name, is_me) VALUES (?,?,?,?)", (user_id, gid, n, int(n == "You")))
+           for n in ("You", "Rahul", "Aisha", "Karan")]
+    for back, desc, amt, cat, payer, who in [(9, "Maid salary", 2400, "Bills & Utilities", 1, (0, 1, 2, 3)),
+                                              (6, "Big grocery run", 1880, "Groceries", 0, (0, 1, 2, 3)),
+                                              (4, "Wi-Fi recharge", 999, "Bills & Utilities", 2, (0, 1, 2, 3)),
+                                              (2, "Pizza night", 960, "Food & Dining", 3, (1, 2, 3))]:
+        on = max(t - timedelta(days=back), t.replace(day=1)).isoformat()
+        _insert_split(c, user_id, gid, desc, amt, cat, on, ids[payer], [ids[i] for i in who], ids[0])
+
+
+def equal_shares(amount, n):
+    """Split an amount into n equal parts in paise; the first parts absorb the leftover paise."""
+    paise = round(amount * 100)
+    base, extra = divmod(paise, n)
+    return [(base + (1 if i < extra else 0)) / 100 for i in range(n)]
+
+
+def _insert_split(c, user_id, gid, desc, amount, category, on_date, paid_by, members, me_id):
+    """Insert a shared expense split equally over `members`. If I take part, my share is also logged as a personal expense."""
+    shares = dict(zip(members, equal_shares(amount, len(members))))
+    pid = None
+    if me_id in shares:
+        pid = c.insert("INSERT INTO expenses(user_id, date, amount, category, description, source, created_at) VALUES (?,?,?,?,?,?,?)",
+                       (user_id, on_date, shares[me_id], category, f"{desc} (split {len(members)} ways)"[:120], "split", _now()))
+    sid = c.insert("INSERT INTO split_expenses(user_id, group_id, description, amount, category, date, paid_by, personal_expense_id, created_at) "
+                   "VALUES (?,?,?,?,?,?,?,?,?)", (user_id, gid, desc[:120], float(amount), category, on_date, paid_by, pid, _now()))
+    c.many("INSERT INTO split_shares(user_id, split_expense_id, member_id, share) VALUES (?,?,?,?)",
+           [(user_id, sid, m, v) for m, v in shares.items()])
+    return sid
 
 
 def reset_demo():
     """Reload the sample data for the current (guest) user."""
     u = uid()
     with conn() as c:
-        for t in ("expenses", "budgets", "recurring", "goals", "categories"):
+        for t in _SPLIT_TABLES + ("expenses", "budgets", "recurring", "goals", "categories"):
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (u,))
         c.many("INSERT INTO budgets(user_id, category, monthly_limit) VALUES (?,?,?)",
                [(u, k, v) for k, v in DEFAULT_BUDGETS.items()])
@@ -657,3 +735,110 @@ def delete_category(name):
 def count_expenses():
     with conn() as c:
         return c.execute("SELECT COUNT(*) AS n FROM expenses WHERE user_id=?", (uid(),)).fetchone()["n"]
+
+
+# ---------------- split bills (shared households) ----------------
+MAX_SPLIT_MEMBERS = 20
+
+
+def list_split_groups():
+    with conn() as c:
+        groups = _rows(c.execute("SELECT id, name, created_at FROM split_groups WHERE user_id=? ORDER BY id", (uid(),)))
+        members = _rows(c.execute("SELECT id, group_id, name, is_me FROM split_members WHERE user_id=? ORDER BY id", (uid(),)))
+    for g in groups:
+        g["members"] = [{"id": m["id"], "name": m["name"], "is_me": bool(m["is_me"])} for m in members if m["group_id"] == g["id"]]
+    return groups
+
+
+def get_split_group(gid):
+    return next((g for g in list_split_groups() if g["id"] == gid), None)
+
+
+def add_split_group(name, member_names):
+    """member_names[0] is the account owner ("You")."""
+    with conn() as c:
+        gid = c.insert("INSERT INTO split_groups(user_id, name, created_at) VALUES (?,?,?)", (uid(), name, _now()))
+        for i, n in enumerate(member_names):
+            c.insert("INSERT INTO split_members(user_id, group_id, name, is_me) VALUES (?,?,?,?)", (uid(), gid, n, int(i == 0)))
+    return gid
+
+
+def add_split_member(gid, name):
+    with conn() as c:
+        return c.insert("INSERT INTO split_members(user_id, group_id, name, is_me) VALUES (?,?,?,0)", (uid(), gid, name))
+
+
+def rename_split_member(gid, mid, name):
+    with conn() as c:
+        return c.execute("UPDATE split_members SET name=? WHERE id=? AND group_id=? AND user_id=?", (name, mid, gid, uid())).rowcount
+
+
+def delete_split_group(gid):
+    """Removes the group and its records. Personal expenses already logged from it stay (they were real spending)."""
+    with conn() as c:
+        sids = [r["id"] for r in c.execute("SELECT id FROM split_expenses WHERE group_id=? AND user_id=?", (gid, uid())).fetchall()]
+        for sid in sids:
+            c.execute("DELETE FROM split_shares WHERE split_expense_id=? AND user_id=?", (sid, uid()))
+        for t in ("split_expenses", "split_settlements", "split_members"):
+            c.execute(f"DELETE FROM {t} WHERE group_id=? AND user_id=?", (gid, uid()))
+        return c.execute("DELETE FROM split_groups WHERE id=? AND user_id=?", (gid, uid())).rowcount
+
+
+def add_split_expense(gid, description, amount, category, on_date, paid_by, members):
+    me = next((m["id"] for m in get_split_group(gid)["members"] if m["is_me"]), None)
+    with conn() as c:
+        return _insert_split(c, uid(), gid, description, amount, category, on_date, paid_by, members, me)
+
+
+def list_split_expenses(gid):
+    with conn() as c:
+        rows = _rows(c.execute("SELECT * FROM split_expenses WHERE group_id=? AND user_id=? ORDER BY date DESC, id DESC", (gid, uid())))
+        shares = _rows(c.execute("SELECT s.split_expense_id, s.member_id, s.share FROM split_shares s JOIN split_expenses e "
+                                 "ON e.id = s.split_expense_id WHERE e.group_id=? AND s.user_id=?", (gid, uid())))
+    by = {}
+    for s in shares:
+        by.setdefault(s["split_expense_id"], {})[s["member_id"]] = s["share"]
+    for r in rows:
+        r["shares"] = by.get(r["id"], {})
+    return rows
+
+
+def delete_split_expense(gid, sid):
+    """Delete a shared expense and the personal expense it logged for me (if that is still there)."""
+    with conn() as c:
+        r = c.execute("SELECT personal_expense_id FROM split_expenses WHERE id=? AND group_id=? AND user_id=?", (sid, gid, uid())).fetchone()
+        if not r:
+            return 0
+        if r["personal_expense_id"]:
+            c.execute("DELETE FROM expenses WHERE id=? AND user_id=? AND source='split'", (r["personal_expense_id"], uid()))
+        c.execute("DELETE FROM split_shares WHERE split_expense_id=? AND user_id=?", (sid, uid()))
+        return c.execute("DELETE FROM split_expenses WHERE id=? AND user_id=?", (sid, uid())).rowcount
+
+
+def list_split_settlements(gid):
+    with conn() as c:
+        return _rows(c.execute("SELECT * FROM split_settlements WHERE group_id=? AND user_id=? ORDER BY date DESC, id DESC", (gid, uid())))
+
+
+def add_split_settlement(gid, from_member, to_member, amount, on_date):
+    with conn() as c:
+        return c.insert("INSERT INTO split_settlements(user_id, group_id, from_member, to_member, amount, date, created_at) VALUES (?,?,?,?,?,?,?)",
+                        (uid(), gid, from_member, to_member, float(amount), on_date, _now()))
+
+
+def delete_split_settlement(gid, sid):
+    with conn() as c:
+        return c.execute("DELETE FROM split_settlements WHERE id=? AND group_id=? AND user_id=?", (sid, gid, uid())).rowcount
+
+
+def member_in_use(gid, mid):
+    with conn() as c:
+        return bool(c.execute("SELECT 1 FROM split_expenses WHERE group_id=? AND user_id=? AND paid_by=? UNION "
+                              "SELECT 1 FROM split_shares WHERE user_id=? AND member_id=? UNION "
+                              "SELECT 1 FROM split_settlements WHERE group_id=? AND user_id=? AND (from_member=? OR to_member=?)",
+                              (gid, uid(), mid, uid(), mid, gid, uid(), mid, mid)).fetchone())
+
+
+def delete_split_member(gid, mid):
+    with conn() as c:
+        return c.execute("DELETE FROM split_members WHERE id=? AND group_id=? AND user_id=? AND is_me=0", (mid, gid, uid())).rowcount

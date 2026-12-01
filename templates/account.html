@@ -24,6 +24,19 @@
       <p class="muted small">Changing it signs you out on your other devices.</p>
     </form></section>
 
+  {% if desktop %}
+  <section id="ai-sec"><div class="section-title">AI (Gemini API key)</div>
+    <form class="card card-tight" id="key-form" style="display:grid;gap:10px" autocomplete="off">
+      <p class="muted small" id="key-status">Checking…</p>
+      <input class="field" type="password" name="key" placeholder="Paste your Gemini API key" autocomplete="off" aria-label="Gemini API key" maxlength="200">
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn primary">Save key</button>
+        <button class="btn" type="button" id="key-clear" hidden>Remove key</button>
+      </div>
+      <p class="muted small">Optional. Without a key FinNex uses its built-in rules, and voice input is off. Get a free key from Google AI Studio (aistudio.google.com). It's stored only on this computer.</p>
+    </form></section>
+  {% endif %}
+
   <section><div class="section-title">Manage</div>
     <div class="list" id="actions"></div></section>
 

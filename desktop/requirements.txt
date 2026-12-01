@@ -1,0 +1,6 @@
+# Python packages bundled into the desktop app (no PostgreSQL driver or gunicorn: it runs on SQLite + waitress).
+Flask>=3.0
+requests>=2.31
+python-dotenv>=1.0
+tzdata
+waitress>=3.0

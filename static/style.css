@@ -827,3 +827,57 @@ body.auth { background: radial-gradient(1200px 500px at 50% -10%, color-mix(in s
 .chart-key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 .chart-key .ck-n { background: var(--mint-3, #6EE7B7); } .chart-key .ck-t { background: var(--green); } .chart-key .ck-h { background: var(--blue); }
 .chart-key .ck-c { height: 0; width: 14px; border-top: 2px dashed color-mix(in srgb, var(--blue) 45%, transparent); border-radius: 0; vertical-align: 3px; }
+
+/* ---------- add page: inline "new category" ---------- */
+.cats-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 0 4px 8px; }
+.cats-head .link-btn { font-size: 14px; font-weight: 600; }
+.cat.cat-new { background: transparent; box-shadow: none; border: 1.5px dashed var(--line); color: var(--label2); }
+.cat.cat-new .icon { display: grid; place-items: center; background: var(--fill); color: var(--blue); }
+.cat.cat-new .icon .ico { width: 22px; height: 22px; }
+.cat.cat-new:hover { border-color: var(--blue); color: var(--blue); }
+#cat-sheet form > div { display: grid; }
+
+/* ---------- split bills ---------- */
+.sp-setup-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; }
+.sp-setup-head p { margin-top: 4px; max-width: 60ch; }
+.sp-badge { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--blue); }
+.sp-badge .ico { width: 22px; height: 22px; }
+.sp-form { display: grid; gap: 14px; margin-top: 12px; }
+.sp-l { display: grid; gap: 6px; font-size: 13px; color: var(--label2); }
+.sp-l .field { color: var(--label); font-size: 15px; }
+.sp-stepper { display: flex; align-items: center; gap: 14px; min-height: 44px; }
+.sp-stepper output { min-width: 2ch; text-align: center; font: 700 24px/1 Manrope, Inter, sans-serif; color: var(--label); font-variant-numeric: tabular-nums; }
+.sp-stepper .round { width: 40px; height: 40px; font-size: 20px; }
+.sp-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.sp-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+#group { display: grid; gap: 20px; }
+#group[hidden] { display: none; }
+.sp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.sp-stat { display: grid; gap: 4px; padding: 16px; }
+.sp-stat b { font: 700 24px/1.15 Manrope, Inter, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sp-stat b.pos, .sp-preview .pos { color: var(--green-ink); }
+.sp-stat b.neg, .sp-preview .neg { color: var(--warn); }
+.sp-grid { display: grid; gap: 20px; align-items: start; }
+@media (min-width: 900px) { .sp-grid { grid-template-columns: 1.25fr 1fr; } }
+.sp-who-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.sp-who-head .link-btn { font-size: 13px; font-weight: 600; }
+.sp-who { flex-wrap: wrap; overflow: visible; padding-bottom: 0; }
+.sp-who .chip { border: 1px solid var(--line); box-shadow: none; }
+.sp-who .chip[aria-pressed="true"] { border-color: var(--blue); }
+.sp-preview { font-size: 14px; color: var(--label2); min-height: 1.4em; }
+.sp-preview b { color: var(--label); font-variant-numeric: tabular-nums; }
+.sp-av { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--blue); }
+.sp-name { text-align: left; font: inherit; font-weight: 500; color: inherit; max-width: 100%; }
+.sp-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sp-arrow { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--fill); color: var(--label2); }
+.sp-arrow.paid { color: var(--green-ink); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.sp-arrow .ico { width: 18px; height: 18px; }
+.sp-x { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--label2); }
+.sp-x:hover { background: var(--fill); color: var(--warn); }
+.sp-x .ico { width: 15px; height: 15px; }
+.sp-addperson { display: flex; gap: 8px; margin-top: 10px; }
+@media (max-width: 600px) {
+  .sp-stats { grid-template-columns: 1fr 1fr; }
+  .sp-stats .sp-stat:last-child { grid-column: 1 / -1; }
+  .sp-stat b { font-size: 21px; }
+}

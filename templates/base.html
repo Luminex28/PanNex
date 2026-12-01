@@ -25,7 +25,7 @@
   <a class="logo" href="/">{% include "_logo.html" %}<span><span class="logo-word">Fin<span class="nex">Nex</span></span><span class="logo-sub">Money, made clear</span></span></a>
   <nav class="side-nav" aria-label="Main">
     {% for key, href, label, icon in tabs %}
-    <a class="side-link" href="{{ href }}" {% if key == page %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#{{ icon }}"/></svg><span>{{ 'Add expense' if key == 'add' else label }}</span></a>
+    <a class="side-link" href="{{ href }}" {% if key == page %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#{{ icon }}"/></svg><span>{{ {'add': 'Add expense', 'split': 'Split bills'}.get(key, label) }}</span></a>
     {% endfor %}
     <span class="side-label">Plan</span>
     <a class="side-link" href="/budgets" {% if page == 'budgets' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-target"/></svg><span>Budgets &amp; goals</span></a>
@@ -64,7 +64,7 @@
 
 <div id="toast" role="status" aria-live="polite"><span class="dot"><svg class="ico"><use href="#i-check"/></svg></span><span class="msg"></span><button class="link-btn" hidden></button></div>
 
-<script>window.CATEGORIES = {{ categories|tojson }}; window.CATEGORY_META = {{ (category_meta or {})|tojson }}; window.AI_LIVE = {{ ai_live|tojson }};</script>
+<script>window.CATEGORIES = {{ categories|tojson }}; window.CATEGORY_META = {{ (category_meta or {})|tojson }}; window.AI_LIVE = {{ ai_live|tojson }}; window.DESKTOP = {{ desktop|tojson }}; window.CAN_RESET = {{ can_reset|tojson }};</script>
 <script src="{{ url_for('static', filename='common.js', v=asset_v) }}"></script>
 {% block scripts %}{% endblock %}
 </body>

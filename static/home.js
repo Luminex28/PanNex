@@ -46,7 +46,7 @@ $("#today").textContent = now.toLocaleDateString("en-IN", { day: "numeric", mont
 
 const iso = (d) => d.toLocaleDateString("en-CA");
 const dayShort = (s) => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-const SOURCE = { statement: "Imported", voice: "Voice", text: "Typed", tap: "Added", manual: "Added", recurring: "Recurring bill" };
+const SOURCE = { statement: "Imported", voice: "Voice", text: "Typed", tap: "Added", manual: "Added", recurring: "Recurring bill", split: "Split bill" };
 const ringSvg = (pct, color, size = 40, sw = 4) => {
   const r = (size - sw) / 2, c = 2 * Math.PI * r, p = Math.max(0, Math.min(pct, 100)) / 100;
   return `<svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--fill2)" stroke-width="${sw}"/>

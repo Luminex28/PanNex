@@ -1,4 +1,5 @@
 """Run with: python -m unittest discover -s tests -v   (no API key needed)."""
+import json
 import os
 import sys
 import tempfile
@@ -876,6 +877,166 @@ class FlagsAndPlanningTests(unittest.TestCase):
         for path in ("/report", "/import", "/report?month=2020-01"):
             with self.subTest(path=path):
                 self.assertEqual(self.c.get(path).status_code, 200)
+
+
+class DesktopAndVoiceTests(unittest.TestCase):
+    """Recorded-voice transcription (all modes) and the desktop app's local Gemini key setting."""
+
+    def setUp(self):
+        ai._blocked_until = 0.0
+        self.c = new_client()
+
+    def _resp(self, text):
+        m = mock.Mock()
+        m.raise_for_status = lambda: None
+        m.json.return_value = {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+        return m
+
+    def test_transcribe_needs_key(self):
+        r = self.c.post("/api/transcribe", data=b"abc", content_type="audio/webm")
+        self.assertEqual(r.status_code, 503)
+
+    def test_transcribe_via_gemini(self):
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "x"}), \
+             mock.patch("ai.requests.post", return_value=self._resp("coffee 80")) as post:
+            r = self.c.post("/api/transcribe", data=b"fake-audio", content_type="audio/webm;codecs=opus")
+        self.assertEqual(r.get_json(), {"text": "coffee 80"})
+        part = post.call_args.kwargs["json"]["contents"][0]["parts"][0]["inline_data"]
+        self.assertEqual(part["mime_type"], "audio/webm")
+
+    def test_transcribe_no_speech(self):
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "x"}), \
+             mock.patch("ai.requests.post", return_value=self._resp("NO_SPEECH")):
+            r = self.c.post("/api/transcribe", data=b"tone", content_type="audio/wav")
+        self.assertEqual(r.status_code, 422)
+
+    def test_transcribe_rejects_non_audio(self):
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "x"}), mock.patch("ai.requests.post") as post:
+            r = self.c.post("/api/transcribe", data=b"x", content_type="text/plain")
+        self.assertEqual(r.status_code, 422)
+        post.assert_not_called()
+
+    def test_desktop_settings_hidden_on_web(self):
+        self.assertEqual(self.c.get("/api/desktop/settings").status_code, 404)
+
+    def test_desktop_key_saved_to_config(self):
+        cfg = os.path.join(tempfile.mkdtemp(), "cfg", "config.json")
+        key = "AQ.Ab8" + "k" * 40
+        with mock.patch.object(app_module, "DESKTOP", True), mock.patch.object(app_module, "DESKTOP_CONFIG", cfg), \
+             mock.patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            self.assertEqual(self.c.put("/api/desktop/settings", json={"gemini_key": "bad key!"}).status_code, 400)
+            s = self.c.put("/api/desktop/settings", json={"gemini_key": key}).get_json()
+            self.assertTrue(s["gemini_key_set"])
+            self.assertEqual(os.environ["GEMINI_API_KEY"], key)
+            self.assertEqual(json.load(open(cfg))["GEMINI_API_KEY"], key)
+            self.assertEqual(oct(os.stat(cfg).st_mode & 0o777), "0o600")
+            self.assertFalse(self.c.put("/api/desktop/settings", json={"gemini_key": ""}).get_json()["gemini_key_set"])
+
+
+class SplitBillTests(unittest.TestCase):
+    def setUp(self):
+        self.c = new_client()
+
+    def _group(self, people=4, names=None):
+        r = self.c.post("/api/split/groups", json={"name": "Flat", "people": people, "names": names or []})
+        self.assertEqual(r.status_code, 201, r.get_json())
+        return r.get_json()
+
+    def _personal_split_rows(self):
+        return [e for e in self.c.get("/api/expenses?limit=200").get_json() if e["source"] == "split"]
+
+    def test_demo_has_a_shared_flat(self):
+        groups = self.c.get("/api/split").get_json()
+        self.assertEqual([g["name"] for g in groups], ["Flat 302"])
+        view = self.c.get(f"/api/split/groups/{groups[0]['id']}").get_json()
+        self.assertEqual(round(sum(m["balance"] for m in view["members"]), 2), 0)
+
+    def test_create_by_count_pads_names(self):
+        g = self._group(3, ["", "Rahul"])
+        self.assertEqual([m["name"] for m in g["members"]], ["You", "Rahul", "Person 3"])
+        self.assertTrue(g["members"][0]["is_me"])
+        self.assertEqual(self.c.post("/api/split/groups", json={"people": 1}).status_code, 400)
+        self.assertEqual(self.c.post("/api/split/groups", json={"people": 3, "names": ["A", "a"]}).status_code, 400)
+
+    def test_equal_split_logs_my_share_and_balances(self):
+        g = self._group(4)
+        you, b, c, d = [m["id"] for m in g["members"]]
+        before = len(self._personal_split_rows())
+        v = self.c.post(f"/api/split/groups/{g['id']}/expenses", json={
+            "description": "Groceries", "amount": 1000, "category": "Groceries", "paid_by": b, "members": [you, b, c, d]}).get_json()
+        mine = self._personal_split_rows()
+        self.assertEqual(len(mine), before + 1)
+        self.assertEqual((mine[0]["amount"], mine[0]["category"]), (250, "Groceries"))
+        bal = {m["id"]: m["balance"] for m in v["members"]}
+        self.assertEqual(bal, {you: -250, b: 750, c: -250, d: -250})
+        self.assertEqual(sum(s["amount"] for s in v["settle_up"]), 750)
+        self.assertTrue(all(s["to"] == b for s in v["settle_up"]))
+
+    def test_only_participants_share_and_no_personal_entry_when_im_out(self):
+        g = self._group(3)
+        you, b, c = [m["id"] for m in g["members"]]
+        before = len(self._personal_split_rows())
+        v = self.c.post(f"/api/split/groups/{g['id']}/expenses", json={
+            "description": "Beer", "amount": 100, "paid_by": you, "members": [b, c]}).get_json()
+        self.assertEqual(len(self._personal_split_rows()), before)
+        bal = {m["id"]: m["balance"] for m in v["members"]}
+        self.assertEqual(bal, {you: 100, b: -50, c: -50})
+
+    def test_paise_are_not_lost(self):
+        g = self._group(3)
+        ids = [m["id"] for m in g["members"]]
+        v = self.c.post(f"/api/split/groups/{g['id']}/expenses", json={
+            "description": "Bill", "amount": 100, "paid_by": ids[0], "members": ids}).get_json()
+        self.assertEqual(round(sum(v["expenses"][0]["shares"].values()), 2), 100)
+        self.assertEqual(round(sum(m["balance"] for m in v["members"]), 2), 0)
+
+    def test_settle_up_and_delete_removes_personal_share(self):
+        g = self._group(2)
+        you, b = [m["id"] for m in g["members"]]
+        v = self.c.post(f"/api/split/groups/{g['id']}/expenses", json={
+            "description": "Rent", "amount": 20000, "category": "Bills & Utilities", "paid_by": b, "members": [you, b]}).get_json()
+        self.assertEqual(v["settle_up"], [{"from": you, "to": b, "amount": 10000}])
+        v = self.c.post(f"/api/split/groups/{g['id']}/settlements", json={"from": you, "to": b, "amount": 10000}).get_json()
+        self.assertEqual(v["settle_up"], [])
+        self.assertTrue(all(m["balance"] == 0 for m in v["members"]))
+        n = len(self._personal_split_rows())
+        v = self.c.delete(f"/api/split/groups/{g['id']}/expenses/{v['expenses'][0]['id']}").get_json()
+        self.assertEqual(len(self._personal_split_rows()), n - 1)
+        self.assertEqual(v["expenses"], [])
+
+    def test_validation(self):
+        g = self._group(2)
+        you, b = [m["id"] for m in g["members"]]
+        url = f"/api/split/groups/{g['id']}/expenses"
+        self.assertEqual(self.c.post(url, json={"amount": 10, "paid_by": 999, "members": [you]}).status_code, 400)
+        self.assertEqual(self.c.post(url, json={"amount": 10, "paid_by": you, "members": []}).status_code, 400)
+        self.assertEqual(self.c.post(url, json={"amount": -5, "paid_by": you, "members": [you]}).status_code, 400)
+        self.assertEqual(self.c.post(f"/api/split/groups/{g['id']}/settlements", json={"from": you, "to": you, "amount": 5}).status_code, 400)
+
+    def test_members_add_rename_remove(self):
+        g = self._group(2)
+        gid, b = g["id"], g["members"][1]["id"]
+        v = self.c.post(f"/api/split/groups/{gid}/members", json={"name": "Neha"}).get_json()
+        self.assertEqual(len(v["members"]), 3)
+        self.assertEqual(self.c.post(f"/api/split/groups/{gid}/members", json={"name": "neha"}).status_code, 409)
+        self.c.put(f"/api/split/groups/{gid}/members/{b}", json={"name": "Rahul"})
+        self.assertIn("Rahul", [m["name"] for m in self.c.get(f"/api/split/groups/{gid}").get_json()["members"]])
+        self.c.post(f"/api/split/groups/{gid}/expenses", json={"description": "x", "amount": 10, "paid_by": b, "members": [b]})
+        self.assertEqual(self.c.delete(f"/api/split/groups/{gid}/members/{b}").status_code, 409)  # has records
+        neha = v["members"][2]["id"]
+        self.assertEqual(self.c.delete(f"/api/split/groups/{gid}/members/{neha}").status_code, 200)
+
+    def test_groups_are_private(self):
+        g = self._group(2)
+        other = new_client()
+        self.assertEqual(other.get(f"/api/split/groups/{g['id']}").status_code, 404)
+        self.assertEqual(other.post(f"/api/split/groups/{g['id']}/expenses", json={"amount": 5, "paid_by": 1, "members": [1]}).status_code, 404)
+        self.assertEqual(other.delete(f"/api/split/groups/{g['id']}").get_json()["deleted"], 0)
+
+    def test_split_page_and_tab(self):
+        html = self.c.get("/split").get_data(as_text=True)
+        self.assertIn("Split bills", html)
+        self.assertIn('href="/split"', self.c.get("/add").get_data(as_text=True))
 
 
 if __name__ == "__main__":

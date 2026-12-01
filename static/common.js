@@ -64,15 +64,47 @@ function monthNav(el, state, onChange) {
   draw();
 }
 
-// Browser speech-to-text (Chrome/Edge). onText receives the transcript.
+// Voice input. Chrome/Edge use their built-in speech recognition. Elsewhere (the desktop app, Firefox, Safari)
+// the mic records a short clip, tap again to stop, and the server transcribes it with Gemini.
+// onText(text, review): review is true for recorded clips, which should be shown for checking, not submitted straight away.
 function setupMic(btn, onText, onFail) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { btn.hidden = true; return; }
-  const rec = new SR(); rec.lang = "en-IN"; rec.interimResults = false;
-  rec.onresult = (e) => onText(e.results[0][0].transcript);
-  rec.onend = () => btn.classList.remove("recording");
-  rec.onerror = () => { btn.classList.remove("recording"); onFail && onFail(); };
-  btn.onclick = () => { btn.classList.add("recording"); try { rec.start(); } catch (_) {} };
+  if (SR && !window.DESKTOP) {
+    const rec = new SR(); rec.lang = "en-IN"; rec.interimResults = false;
+    rec.onresult = (e) => onText(e.results[0][0].transcript);
+    rec.onend = () => btn.classList.remove("recording");
+    rec.onerror = () => { btn.classList.remove("recording"); onFail && onFail(); };
+    btn.onclick = () => { btn.classList.add("recording"); try { rec.start(); } catch (_) {} };
+    return;
+  }
+  if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) { btn.hidden = true; return; }
+  let rec = null, timer = null;
+  const stop = () => { clearTimeout(timer); if (rec && rec.state !== "inactive") rec.stop(); };
+  btn.onclick = async () => {
+    if (rec && rec.state === "recording") return stop();
+    if (!window.AI_LIVE) return toast("Voice input needs a Gemini API key", { kind: "warn", sub: window.DESKTOP ? "Add your key on the Account page." : "Type it instead." });
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (_) { return toast("Microphone not available", { kind: "bad", sub: "Check that a mic is connected and allowed." }); }
+    const chunks = [];
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      btn.classList.remove("recording"); btn.disabled = true;
+      try {
+        const blob = new Blob(chunks, { type: (rec.mimeType || "audio/webm").split(";")[0] });
+        const res = await fetch("/api/transcribe", { method: "POST", body: blob, headers: { "Content-Type": blob.type, "X-BB": "1" } });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "");
+        onText(data.text, true);  // recorded: the caller shows the text for checking instead of acting on it
+      } catch (e) { e.message ? toast(e.message, { kind: "bad" }) : onFail && onFail(); }
+      finally { btn.disabled = false; rec = null; }
+    };
+    rec.start(); btn.classList.add("recording");
+    toast("Listening… tap the mic again when you're done", { ms: 3000 });
+    timer = setTimeout(stop, 30000);
+  };
 }
 
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));

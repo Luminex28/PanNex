@@ -56,3 +56,24 @@ $("#name-form").addEventListener("submit", async (e) => {
     toast("Name saved"); setTimeout(() => location.reload(), 600);  // reload so the sidebar and greeting update
   } catch (err) { toast(err.message, { kind: "bad" }); }
 });
+
+// Desktop app only: the user's own Gemini key, kept in a local config file
+async function loadKey() {
+  const s = await api("/api/desktop/settings");
+  $("#key-status").textContent = s.gemini_key_set ? `AI is on (key ${s.gemini_key_hint}).` : "AI is off. Using built-in rules.";
+  $("#key-clear").hidden = !s.gemini_key_set;
+  window.AI_LIVE = s.gemini_key_set;
+}
+async function saveKey(key) {
+  try {
+    await api("/api/desktop/settings", { method: "PUT", body: JSON.stringify({ gemini_key: key }) });
+    $("#key-form").key.value = "";
+    await loadKey();
+    toast(key ? "Gemini key saved" : "Gemini key removed");
+  } catch (e) { toast(e.message, { kind: "bad" }); }
+}
+if ($("#key-form")) {
+  loadKey().catch(() => {});
+  $("#key-form").addEventListener("submit", (e) => { e.preventDefault(); const k = e.target.key.value.trim(); if (k) saveKey(k); });
+  $("#key-clear").onclick = () => saveKey("");
+}

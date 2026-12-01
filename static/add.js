@@ -37,10 +37,52 @@ $("#date-seg").addEventListener("click", (e) => {
 });
 const chosenDate = () => (dateMode === "x" ? $("#date-pick").value || isoDay(0) : isoDay(Number(dateMode)));
 
-$("#cats").innerHTML = window.CATEGORIES.map((c) =>
-  `<button class="cat" data-c="${esc(c)}">${catIcon(c)}<span>${esc(c.replace(" & ", " &​ "))}</span></button>`).join("");
+function drawCats() {
+  $("#cats").innerHTML = window.CATEGORIES.map((c) =>
+    `<button class="cat" data-c="${esc(c)}">${catIcon(c)}<span>${esc(c.replace(" & ", " &​ "))}</span></button>`).join("")
+    + `<button class="cat cat-new" data-new aria-label="Add a new category"><span class="icon">${ico("plus")}</span><span>New category</span></button>`;
+}
+drawCats();
+
+// ---- new category, right here (the typed amount stays, so you can log straight into it) ----
+const catSheet = $("#cat-sheet"), catForm = $("#cat-form");
+let pickIcon = null, pickColor = null, catChoices = null;
+async function openCatSheet() {
+  try {
+    if (!catChoices) {
+      catChoices = await api("/api/categories");
+      $("#icon-grid").innerHTML = catChoices.icons.map((i) => `<button type="button" class="pick" aria-pressed="false" data-i="${i}" aria-label="Icon ${i}">${ico(i)}</button>`).join("");
+      $("#color-grid").innerHTML = catChoices.colors.map((c) => `<button type="button" class="swatch" aria-pressed="false" data-col="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join("");
+    }
+  } catch (err) { toast(err.message, { kind: "bad" }); return; }
+  catForm.reset();
+  pickIcon = catChoices.icons[0]; pickColor = catChoices.colors[0];
+  $$("#icon-grid .pick").forEach((x, i) => x.setAttribute("aria-pressed", i === 0));
+  $$("#color-grid .swatch").forEach((x, i) => x.setAttribute("aria-pressed", i === 0));
+  catSheet.showModal();
+  catForm.name.focus();
+}
+$("#icon-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (!b) return; pickIcon = b.dataset.i; $$("#icon-grid .pick").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
+$("#color-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-col]"); if (!b) return; pickColor = b.dataset.col; $$("#color-grid .swatch").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
+catSheet.addEventListener("click", (e) => { if (e.target === catSheet) catSheet.close(); });
+$("#new-cat-link").addEventListener("click", openCatSheet);
+catForm.addEventListener("submit", async (e) => {
+  if (e.submitter && e.submitter.value === "cancel") return;   // method=dialog closes it
+  e.preventDefault();
+  try {
+    const r = await api("/api/categories", { method: "POST", body: JSON.stringify({
+      name: catForm.name.value, budget: Number(catForm.budget.value) || 0, icon: pickIcon, color: pickColor }) });
+    window.CATEGORIES.push(r.name);
+    window.CATEGORY_META[r.name] = CAT[r.name] = [r.icon, r.color];
+    catSheet.close(); drawCats();
+    const tile = $(`#cats [data-c="${CSS.escape(r.name)}"]`);
+    if (tile) { tile.classList.add("pop"); tile.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+    toast(`${r.name} added`, { sub: parseFloat(amt) > 0 ? "Tap it to log this amount." : "Enter an amount, then tap it." });
+  } catch (err) { toast(err.message, { kind: "bad" }); }
+});
 
 $("#cats").addEventListener("click", async (e) => {
+  if (e.target.closest("[data-new]")) return openCatSheet();
   const b = e.target.closest("[data-c]"); if (!b) return;
   const value = parseFloat(amt);
   if (!(value > 0)) {
@@ -86,6 +128,6 @@ $("#say").addEventListener("submit", async (e) => {
     });
   } catch (err) { toast(err.message, { kind: "bad" }); }
 });
-setupMic($("#mic"), (t) => { $("#say-text").value = t; $("#say").requestSubmit(); },
+setupMic($("#mic"), (t, review) => { $("#say-text").value = t; if (review) { $("#say-text").focus(); toast("Check the text, then save", { ms: 2600 }); } else $("#say").requestSubmit(); },
   () => toast("Couldn't hear that", { kind: "bad", sub: "Try again or type it." }));
 showAmount();

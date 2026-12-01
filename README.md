@@ -37,6 +37,8 @@ Try it as a judge: **Try the demo** → **Add → Import a bank or UPI statement
 | Several expenses in one sentence ("coffee 80 and lunch 200") | `ai.parse_expenses`, Add page |
 | Savings goals ("save 10000 by March") | Plan page, Dashboard, `/api/goals` |
 | Recurring bills (posted once a month) | Plan page, `/api/recurring` |
+| **Split bills** for people living together: set up by number of people, equal split among whoever takes part, who-paid-what record, fewest repayments to settle up; your share is logged as a personal expense | `/split`, `/api/split/...`, `db.split_*` tables |
+| New category straight from the Add page (keeps the typed amount) | Add page tile → `POST /api/categories` |
 | Edit an expense, export CSV | Expenses page, `PUT /api/expenses/<id>`, `/api/export.csv` |
 | What-if ("what if I cut Food by 15%?") | Insights page slider, chat, `/api/what-if` (numbers computed in code) |
 | Weekly check-in | Dashboard, `/api/weekly` |
@@ -74,6 +76,33 @@ To check a Postgres database before relying on it, run the whole suite against i
 DATABASE_URL="postgresql://..." python -m unittest discover -s tests -v
 ```
 
+## Desktop app (Linux and Windows)
+`desktop/` packages FinNex as a desktop app for Linux and Windows that runs entirely on your computer: an Electron window around
+the same Flask app, served by Waitress on `127.0.0.1` from a portable Python bundled inside (no Python needed on the
+machine). Data lives in `~/.local/share/finnex/finance.db` (Windows: `%LOCALAPPDATA%\FinNex\data`). The Gemini key is optional:
+add it under Account → AI, and it is saved in `~/.config/FinNex/config.json`, mode 600 (Windows: `%APPDATA%\FinNex\config.json`). Without a key the rule-based engine is used.
+
+Build (needs Node 20+, curl, tar; output in `desktop/dist/`):
+```bash
+cd desktop && ./build.sh linux     # or: windows, all
+```
+| File | Install |
+|---|---|
+| `FinNex-<ver>-x86_64.AppImage` | Any distro: `chmod +x` and run (on systems without FUSE 2, run it with `--appimage-extract-and-run`) |
+| `FinNex-<ver>-x64.pacman` | Arch, Omarchy, Manjaro: `sudo pacman -U FinNex-<ver>-x64.pacman` |
+| `FinNex-<ver>-amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS: `sudo apt install ./FinNex-<ver>-amd64.deb` |
+| `FinNex-<ver>-x86_64.rpm` | Fedora, openSUSE: built only when `rpmbuild` is installed; `sudo dnf install ./FinNex-<ver>-x86_64.rpm` |
+| `FinNex-Portable-<ver>-x64.exe` | Windows 10/11: double-click to run, nothing installed |
+| `FinNex-<ver>-x64.zip` | Windows: unzip anywhere and run `FinNex.exe` |
+| `FinNex-Setup-<ver>-x64.exe` | Windows installer (Start menu and desktop shortcuts, uninstaller). Built on Windows, or on Linux when Wine is installed |
+
+The Windows files are not code-signed, so SmartScreen shows "Windows protected your PC" the first time: click **More info → Run anyway**.
+
+`FINNEX_ARCH=aarch64 ./build.sh` builds for ARM64. `cd desktop && npm start` runs the window from source using `../.venv`.
+Voice: Electron has no working browser speech recognition, so the mic records a clip and `/api/transcribe` has
+Gemini transcribe it (the same path serves Firefox and Safari on the website). Recorded text is shown for checking,
+never saved automatically. The local server only answers requests that carry a per-launch secret cookie set by the window.
+
 ## Deploy on Render (free)
 1. Push this folder to a GitHub repo (`.env` and `data/` are git-ignored).
 2. render.com → New → Blueprint (uses `render.yaml`) or New → Web Service
@@ -88,5 +117,5 @@ statement.py  CSV/PDF/screenshot statement import and the sample UPI statement
 analytics.py  totals, alerts, projections, flags, health score            db.py         SQLite + dummy-data seeding
 templates/    base.html + one page per task: home, add (tap-to-add keypad), insights, expenses, assistant, budgets
 static/       style.css (Apple-style design system), common.js, one JS file per page
-tests/        84 automated tests
+tests/        106 automated tests
 ```

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'">
+<title>FinNex</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7fb; --fg: #1d2433; --muted: #6b7385; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f1320; --fg: #eef1f8; --muted: #98a0b3; } }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif;
+         display: grid; place-content: center; text-align: center; gap: 14px; }
+  img { width: 84px; height: 84px; margin: 0 auto; border-radius: 20px; }
+  h1 { margin: 0; font-size: 22px; }
+  p { margin: 0; color: var(--muted); }
+  .bar { width: 160px; height: 4px; margin: 6px auto 0; border-radius: 4px; overflow: hidden; background: rgba(127,127,127,.25); }
+  .bar i { display: block; width: 40%; height: 100%; background: #4f6bed; border-radius: 4px; animation: slide 1.1s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+</style>
+</head>
+<body>
+  <img src="icon.png" alt="">
+  <h1>FinNex</h1>
+  <p>Starting your finance assistant…</p>
+  <div class="bar"><i></i></div>
+</body>
+</html>

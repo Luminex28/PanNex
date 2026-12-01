@@ -4,6 +4,7 @@ Every public function returns (result, source) where source is "gemini" or "rule
 so the UI can show which engine produced the answer. If the Gemini key is missing
 or a call fails, the app still works using the rule-based path.
 """
+import base64
 import calendar
 import math
 import json
@@ -841,3 +842,23 @@ def savings_plan(goal, income=None):
         plan["text"] = out
         return plan, "gemini"
     return plan, "rules"
+
+
+# ---------------- Voice (recorded audio) ----------------
+AUDIO_TYPES = {"audio/webm", "audio/ogg", "audio/wav", "audio/mp4", "audio/mpeg", "audio/aac", "audio/flac"}
+
+
+def transcribe(audio: bytes, mime: str):
+    """Speech to text with Gemini, for browsers and the desktop app where built-in speech recognition is missing.
+    Returns the transcript, or None when Gemini is unavailable or heard nothing."""
+    mime = (mime or "").split(";")[0].strip().lower()
+    if mime not in AUDIO_TYPES or not audio:
+        return None
+    parts = [{"inline_data": {"mime_type": mime, "data": base64.b64encode(audio).decode()}},
+             {"text": "Transcribe this short voice note exactly as spoken (Indian English, amounts may be in rupees). "
+                      "Reply with the transcript only. If you cannot clearly hear human words (silence, noise, music, "
+                      "a tone), reply exactly NO_SPEECH. Never guess or invent words."}]
+    out = _gemini("", system="You are a careful speech-to-text engine. Output only words that were actually spoken, "
+                             "or NO_SPEECH.", parts=parts, timeout=20)
+    out = (out or "").strip().strip('"').strip()
+    return None if not out or "NO_SPEECH" in out.upper() else out

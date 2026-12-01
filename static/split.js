@@ -1,0 +1,194 @@
+// Split bills: shared homes, equal splits, who-paid-what, settle up. My share is logged as a personal expense by the server.
+let groups = [], G = null, people = 3, who = new Set();
+const today = () => new Date().toLocaleDateString("en-CA");
+const remember = (id) => { try { localStorage.setItem("finnex-split-group", id); } catch (_) {} };
+const recalled = () => { try { return Number(localStorage.getItem("finnex-split-group")); } catch (_) { return 0; } };
+const nameOf = (id) => { const m = G.members.find((x) => x.id === Number(id)); return m ? m.name : "Someone"; };
+const me = () => G.members.find((m) => m.is_me);
+const money = (n) => { const v = Math.round(Number(n) * 100) / 100; return "₹" + v.toLocaleString("en-IN", Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+
+// ---------- setup ----------
+function drawNames() {
+  const old = $$("#names input").map((i) => i.value);
+  $("#people").textContent = people;
+  $("#names").innerHTML = Array.from({ length: people }, (_, i) =>
+    `<input class="field" maxlength="40" placeholder="${i === 0 ? "You" : `Person ${i + 1}`}" value="${esc(old[i] ?? (i === 0 ? "You" : ""))}" aria-label="${i === 0 ? "Your name" : `Person ${i + 1}'s name`}">`).join("");
+}
+$("#setup").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-step]"); if (!b) return;
+  people = Math.min(20, Math.max(2, people + Number(b.dataset.step))); drawNames();
+});
+$("#setup-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const g = await api("/api/split/groups", { method: "POST", body: JSON.stringify({
+      name: e.target.name.value, people, names: $$("#names input").map((i) => i.value.trim()) }) });
+    toast(`${g.name} is ready`, { sub: `${g.members.length} people · expenses split equally` });
+    await load(g.id);
+  } catch (err) { toast(err.message, { kind: "bad" }); }
+});
+function showSetup(on) {
+  $("#setup").hidden = !on; $("#group").hidden = on || !G;
+  $("#setup-cancel").hidden = !groups.length;
+  if (on) { people = 3; $("#names").innerHTML = ""; drawNames(); $("#setup-form").name.value = groups.length ? "" : "Our home"; }
+}
+$("#new-group-btn").addEventListener("click", () => showSetup(true));
+$("#setup-cancel").addEventListener("click", () => showSetup(false));
+
+// ---------- one group ----------
+async function load(selectId) {
+  groups = await api("/api/split");
+  $("#new-group-btn").hidden = !groups.length;
+  if (!groups.length) { G = null; $("#groups").hidden = true; return showSetup(true); }
+  const id = groups.some((g) => g.id === selectId) ? selectId : groups.some((g) => g.id === recalled()) ? recalled() : groups[0].id;
+  remember(id);
+  $("#groups").hidden = groups.length < 2;
+  $("#groups").innerHTML = groups.map((g) => `<button class="chip" data-g="${g.id}" aria-pressed="${g.id === id}">${esc(g.name)}</button>`).join("");
+  draw(await api("/api/split/groups/" + id));
+  showSetup(false);
+}
+$("#groups").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-g]"); if (!b) return;
+  remember(b.dataset.g); await load(Number(b.dataset.g));
+});
+
+function draw(g) {
+  const same = G && G.id === g.id, seen = same ? new Set(G.members.map((m) => m.id)) : null;
+  G = g;
+  const mine = me();
+  $("#sub").textContent = `${g.name} · ${g.members.length} people · split equally`;
+  $("#st-total").textContent = money(g.total);
+  $("#st-count").textContent = `${g.expenses.length} expense${g.expenses.length === 1 ? "" : "s"}`;
+  $("#st-mine").textContent = money(mine ? mine.share : 0);
+  const bal = mine ? mine.balance : 0;
+  $("#st-bal").textContent = Math.abs(bal) < 0.01 ? "Settled" : money(Math.abs(bal));
+  $("#st-bal").className = bal > 0.009 ? "pos" : bal < -0.009 ? "neg" : "";
+  $("#st-bal-sub").textContent = bal > 0.009 ? "You get back" : bal < -0.009 ? "You owe" : "Nobody owes you anything";
+
+  // form: payer + who's sharing
+  const payer = $("#paid-by").value;
+  $("#paid-by").innerHTML = g.members.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join("");
+  $("#paid-by").value = g.members.some((m) => String(m.id) === payer) ? payer : String(mine ? mine.id : g.members[0].id);
+  who = new Set(g.members.map((m) => m.id).filter((id) => !same || who.has(id) || !seen.has(id)));  // keep picks; newcomers join
+  drawWho();
+  if (!$("#exp-form").date.value) $("#exp-form").date.value = today();
+  $("#exp-form").date.max = today();
+
+  // people: who paid how much
+  $("#people-list").innerHTML = g.members.map((m) => {
+    const b = m.balance, cls = b > 0.009 ? "live" : b < -0.009 ? "over" : "";
+    const label = b > 0.009 ? `gets ${money(b)}` : b < -0.009 ? `owes ${money(-b)}` : "settled";
+    return `<div class="li" data-m="${m.id}"><span class="sp-av" aria-hidden="true">${esc(m.name.slice(0, 1).toUpperCase())}</span>
+      <span class="txt"><button class="t sp-name" data-rename title="Rename">${esc(m.name)}${m.is_me && m.name.toLowerCase() !== "you" ? ' <span class="muted small">(you)</span>' : ""}</button>
+      <span class="s">Paid ${money(m.paid)} · share ${money(m.share)}</span></span>
+      <span class="pill ${cls}">${label}</span>
+      ${m.is_me ? "" : `<button class="sp-x" data-remove aria-label="Remove ${esc(m.name)}">${ico("x")}</button>`}</div>`;
+  }).join("");
+
+  // settle up
+  $("#settle").innerHTML = g.settle_up.map((s) => `<div class="li"><span class="sp-arrow" aria-hidden="true">${ico("arrow-right")}</span>
+      <span class="txt"><span class="t">${esc(nameOf(s.from))} pays ${esc(nameOf(s.to))}</span><span class="s">${money(s.amount)}</span></span>
+      <button class="btn small" data-from="${s.from}" data-to="${s.to}" data-amt="${s.amount}">Paid</button></div>`).join("")
+    || `<div class="empty" style="padding:24px 16px">All square. Nobody owes anybody.</div>`;
+
+  // history: shared expenses and repayments, newest first
+  const items = [...g.expenses.map((e) => ({ ...e, kind: "e" })), ...g.settlements.map((s) => ({ ...s, kind: "s" }))]
+    .sort((a, b) => (b.date + b.created_at).localeCompare(a.date + a.created_at));
+  $("#history").innerHTML = items.map((x) => {
+    const when = new Date(x.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    if (x.kind === "s") return `<div class="li"><span class="sp-arrow paid" aria-hidden="true">${ico("check")}</span>
+      <span class="txt"><span class="t">${esc(nameOf(x.from_member))} paid ${esc(nameOf(x.to_member))}</span><span class="s">${when} · repayment</span></span>
+      <span class="amt">${money(x.amount)}</span><button class="sp-x" data-del-s="${x.id}" aria-label="Delete this repayment">${ico("x")}</button></div>`;
+    const n = Object.keys(x.shares).length, myShare = mine && x.shares[mine.id];
+    return `<div class="li">${catIcon(x.category)}
+      <span class="txt"><span class="t">${esc(x.description)}</span>
+      <span class="s">${when} · ${esc(nameOf(x.paid_by))} paid · ${n === g.members.length ? "everyone" : `${n} of ${g.members.length}`} · ${money(x.amount / n)} each${myShare ? ` · yours ${money(myShare)}` : ""}</span></span>
+      <span class="amt">${money(x.amount)}</span><button class="sp-x" data-del-e="${x.id}" aria-label="Delete ${esc(x.description)}">${ico("x")}</button></div>`;
+  }).join("") || `<div class="empty" style="padding:28px 16px">No shared expenses yet. Add the first one above.</div>`;
+}
+
+function drawWho() {
+  $("#who").innerHTML = G.members.map((m) => `<button type="button" class="chip" data-w="${m.id}" aria-pressed="${who.has(m.id)}">${esc(m.name)}</button>`).join("");
+  preview();
+}
+function preview() {
+  const amt = parseFloat($("#exp-form").amount.value), n = who.size, mine = me();
+  $("#preview").innerHTML = !n ? `<span class="neg">Pick at least one person.</span>`
+    : !(amt > 0) ? `Split between ${n} ${n === 1 ? "person" : "people"}.`
+    : `<b>${money(Math.round(amt / n * 100) / 100)}</b> each · ${n} ${n === 1 ? "person" : "people"}`
+      + (mine && who.has(mine.id) ? ` · your share goes into your expenses` : ` · you're not in this one`);
+}
+$("#who").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-w]"); if (!b) return;
+  const id = Number(b.dataset.w); who.has(id) ? who.delete(id) : who.add(id); drawWho();
+});
+$("#who-all").addEventListener("click", () => { who = new Set(G.members.map((m) => m.id)); drawWho(); });
+$("#exp-form").amount.addEventListener("input", preview);
+
+$("#exp-form").addEventListener("submit", async (e) => {
+  e.preventDefault(); const f = e.target;
+  if (!who.size) return toast("Pick who's sharing", { kind: "warn" });
+  try {
+    const before = me() ? me().share : 0;
+    const g = await api(`/api/split/groups/${G.id}/expenses`, { method: "POST", body: JSON.stringify({
+      description: f.description.value.trim(), amount: Number(f.amount.value), category: f.category.value,
+      date: f.date.value, paid_by: Number(f.paid_by.value), members: [...who] }) });
+    const mine = g.members.find((m) => m.is_me), added = mine ? mine.share - before : 0;
+    toast(`${money(Number(f.amount.value))} split ${who.size} ways`,
+      { sub: added > 0 ? `Your share ${money(added)} was added to your expenses.` : "You're not part of this one." });
+    f.description.value = ""; f.amount.value = "";
+    draw(g);
+  } catch (err) { toast(err.message, { kind: "bad" }); }
+});
+
+$("#settle").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-from]"); if (!b) return;
+  b.disabled = true;
+  try {
+    draw(await api(`/api/split/groups/${G.id}/settlements`, { method: "POST", body: JSON.stringify({
+      from: Number(b.dataset.from), to: Number(b.dataset.to), amount: Number(b.dataset.amt), date: today() }) }));
+    toast("Repayment recorded", { sub: `${nameOf(b.dataset.from)} → ${nameOf(b.dataset.to)} · ${money(b.dataset.amt)}` });
+  } catch (err) { toast(err.message, { kind: "bad" }); b.disabled = false; }
+});
+
+$("#history").addEventListener("click", async (e) => {
+  const ex = e.target.closest("[data-del-e]"), st = e.target.closest("[data-del-s]");
+  if (!ex && !st) return;
+  if (ex && !confirm("Delete this shared expense? Your share is removed from your personal expenses too.")) return;
+  if (st && !confirm("Delete this repayment?")) return;
+  try {
+    draw(await api(`/api/split/groups/${G.id}/${ex ? "expenses/" + ex.dataset.delE : "settlements/" + st.dataset.delS}`, { method: "DELETE" }));
+    toast("Deleted", { ms: 1600 });
+  } catch (err) { toast(err.message, { kind: "bad" }); }
+});
+
+$("#people-list").addEventListener("click", async (e) => {
+  const row = e.target.closest("[data-m]"); if (!row) return;
+  const id = Number(row.dataset.m);
+  try {
+    if (e.target.closest("[data-rename]")) {
+      const name = prompt("Name", nameOf(id)); if (!name || !name.trim() || name.trim() === nameOf(id)) return;
+      draw(await api(`/api/split/groups/${G.id}/members/${id}`, { method: "PUT", body: JSON.stringify({ name }) }));
+    } else if (e.target.closest("[data-remove]")) {
+      if (!confirm(`Remove ${nameOf(id)} from ${G.name}?`)) return;
+      draw(await api(`/api/split/groups/${G.id}/members/${id}`, { method: "DELETE" }));
+    }
+  } catch (err) { toast(err.message, { kind: "bad" }); }
+});
+
+$("#person-form").addEventListener("submit", async (e) => {
+  e.preventDefault(); const f = e.target;
+  try {
+    const name = f.name.value.trim();
+    draw(await api(`/api/split/groups/${G.id}/members`, { method: "POST", body: JSON.stringify({ name }) }));
+    f.reset(); toast(`${name} joined ${G.name}`, { sub: "They're included in new expenses by default." });
+  } catch (err) { toast(err.message, { kind: "bad" }); }
+});
+
+$("#delete-group").addEventListener("click", async () => {
+  if (!confirm(`Delete “${G.name}” and its records? Shares already logged in your personal expenses stay.`)) return;
+  try { await api("/api/split/groups/" + G.id, { method: "DELETE" }); toast("Group deleted", { ms: 1600 }); G = null; await load(); }
+  catch (err) { toast(err.message, { kind: "bad" }); }
+});
+
+load().catch((err) => toast(err.message, { kind: "bad" }));
