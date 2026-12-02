@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#FBF9F4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0B1510" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F5F2EA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>{{ title }} · FinNex</title>
 <link rel="icon" href="{{ url_for('static', filename='logo.svg') }}" type="image/svg+xml">
@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="FinNex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@800&family=Newsreader:opsz,wght@6..72,500..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=asset_v) }}">
 </head>
 <body class="{% block bodyclass %}{% endblock %}">
@@ -27,8 +27,8 @@
     {% for key, href, label, icon in tabs %}
     <a class="side-link" href="{{ href }}" {% if key == page %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#{{ icon }}"/></svg><span>{{ {'add': 'Add expense', 'split': 'Split bills'}.get(key, label) }}</span></a>
     {% endfor %}
-    <span class="side-label">Plan</span>
-    <a class="side-link" href="/budgets" {% if page == 'budgets' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-target"/></svg><span>Budgets &amp; goals</span></a>
+    <span class="side-label">More</span>
+    <a class="side-link" href="/budgets" {% if page == 'budgets' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-target"/></svg><span>Plan</span></a>
     <a class="side-link" href="/import" {% if page == 'import' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-upload"/></svg><span>Import statement</span></a>
     <a class="side-link" href="/report"><svg aria-hidden="true"><use href="#i-print"/></svg><span>Monthly report</span></a>
   </nav>
@@ -47,7 +47,7 @@
     <input type="search" name="q" placeholder="Search this month's expenses…" aria-label="Search expenses" autocomplete="off">
   </form>
   <span class="spacer"></span>
-  <span class="pill top-pill {{ 'live' if ai_live else '' }}" title="{{ 'Gemini key detected' if ai_live else 'No GEMINI_API_KEY set: using built-in rules' }}">{{ 'Gemini on' if ai_live else 'Rules mode' }}</span>
+  <span class="pill top-pill {{ 'live' if ai_live else '' }}" title="{{ 'Gemini key detected' if ai_live else 'No GEMINI_API_KEY set: using built-in rules' }}">{{ 'AI on' if ai_live else 'AI off' }}</span>
   <a class="avatar" href="/account" aria-label="Account" title="{{ user_name }}">{% if avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</a>
 </header>
 {% endif %}

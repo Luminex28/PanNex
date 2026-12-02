@@ -3,6 +3,7 @@ import calendar
 from datetime import date, timedelta
 
 import db
+from money import inr as _inr
 
 WARN_AT = 0.8  # alert when 80% of a category budget is used
 
@@ -54,7 +55,9 @@ def summary(month=None):
     prev_total = sum(r["amount"] for r in prev_rows)
     # Compare like-for-like: previous month up to the same day
     prev_same_period = sum(r["amount"] for r in prev_rows if int(r["date"][-2:]) <= days_elapsed)
-    change_pct = round((total - prev_same_period) / prev_same_period * 100) if prev_same_period else None
+    # A percentage needs a few days on both sides: in the first week of a month it swings wildly (1 day vs 1 day)
+    early = is_current and days_elapsed < 7
+    change_pct = round((total - prev_same_period) / prev_same_period * 100) if prev_same_period and not early else None
 
     week_start = t - timedelta(days=t.weekday())
     week_total = sum(r["amount"] for r in db.month_rows(month_key(t)) + (
@@ -66,14 +69,14 @@ def summary(month=None):
     for c in cats:
         if c["status"] == "over":
             alerts.append({"level": "over", "message":
-                           f"{c['category']} is over budget: ₹{c['spent']:,} of ₹{c['budget']:,} ({c['pct']}%)."})
+                           f"{c['category']} is over budget: ₹{_inr(c['spent'])} of ₹{_inr(c['budget'])} ({c['pct']}%)."})
         elif c["status"] == "warn":
             alerts.append({"level": "warn", "message":
-                           f"{c['category']} has used {c['pct']}% of its budget (₹{c['spent']:,} of ₹{c['budget']:,})."})
-    if budget_total and is_current and projected > budget_total:
+                           f"{c['category']} has used {c['pct']}% of its budget (₹{_inr(c['spent'])} of ₹{_inr(c['budget'])})."})
+    if budget_total and is_current and days_elapsed >= 7 and projected > budget_total:  # one day says little about the month
         alerts.append({"level": "warn", "message":
-                       f"At this pace you'll spend about ₹{round(projected):,} this month, "
-                       f"₹{round(projected - budget_total):,} over your ₹{round(budget_total):,} budget."})
+                       f"At this pace you'll spend about ₹{_inr(round(projected))} this month, "
+                       f"₹{_inr(round(projected - budget_total))} over your ₹{_inr(round(budget_total))} budget."})
 
     return {
         "month": month, "today": t.isoformat(), "is_current": is_current,
@@ -115,7 +118,9 @@ def weekly():
     top = max(by_cat.items(), key=lambda kv: kv[1]) if by_cat else (None, 0)
     big = max(cur, key=lambda r: r["amount"]) if cur else None
     return {"week_start": start.isoformat(), "days": span + 1, "week_total": round(total), "prev_week_total": round(prev_total),
-            "change_vs_last_week_pct": round((total - prev_total) / prev_total * 100) if prev_total else None,
+            # only a meaningful base gets a percentage; otherwise say it in rupees
+            "change_vs_last_week_pct": round((total - prev_total) / prev_total * 100) if prev_total >= 500 and abs(total - prev_total) <= 3 * prev_total else None,
+            "diff_vs_last_week": round(total - prev_total),
             "txn_count": len(cur), "top_category": top[0], "top_amount": round(top[1]),
             "biggest": {k: big[k] for k in ("description", "amount", "category", "date")} if big else None}
 
@@ -132,7 +137,8 @@ def what_if(category, pct):
     saving_rest = rest * pct / 100
     return {"category": category, "pct": pct, "monthly_saving": round(monthly_pace * pct / 100),
             "rest_of_month_saving": round(saving_rest), "projected": s["projected"],
-            "new_projected": round(s["projected"] - saving_rest), "budget_total": s["budget_total"]}
+            "new_projected": round(s["projected"] - saving_rest), "budget_total": s["budget_total"],
+            "early": s["is_current"] and s["days_elapsed"] < 7}   # a projection from a few days says little
 
 
 # ======================================================================
@@ -211,9 +217,9 @@ def spending_flags(lo=None, hi=None):
             ratio = r["amount"] / usual
             flags.append({"type": "outlier", "severity": "high" if ratio >= 5 else "medium", "category": r["category"],
                           "amount": round(r["amount"]), "date": r["date"], "id": r["id"],
-                          "title": f"₹{round(r['amount']):,} on {r['category']} is {_times(ratio)} your usual",
-                          "why": f"“{r['description']}” on {_fmt_date(r['date'])} cost ₹{round(r['amount']):,}. "
-                                 f"A typical {r['category']} expense for you is about ₹{round(usual):,} "
+                          "title": f"₹{_inr(round(r['amount']))} on {r['category']} is {_times(ratio)} your usual",
+                          "why": f"“{r['description']}” on {_fmt_date(r['date'])} cost ₹{_inr(round(r['amount']))}. "
+                                 f"A typical {r['category']} expense for you is about ₹{_inr(round(usual))} "
                                  f"(the middle value of your last {len(others)}). Big one-offs are fine if planned; "
                                  "if this was an impulse buy, it's the easiest place to save."})
 
@@ -244,9 +250,9 @@ def spending_flags(lo=None, hi=None):
             pace = fixed.get(cat, 0) + (var / elapsed * days_in if hi >= t else var)
             if avg > 0 and pace >= 1.5 * avg and pace - avg >= 1000:
                 flags.append({"type": "category_spike", "severity": "medium", "category": cat, "amount": round(pace),
-                              "title": f"{cat} is heading for ₹{round(pace):,} this month",
-                              "why": f"You've spent ₹{round(spent):,} on {cat} in {elapsed} days. At that pace the month ends near "
-                                     f"₹{round(pace):,}, which is {_times(pace / avg)} your average of ₹{round(avg):,} over the "
+                              "title": f"{cat} is heading for ₹{_inr(round(pace))} this month",
+                              "why": f"You've spent ₹{_inr(round(spent))} on {cat} in {elapsed} days. At that pace the month ends near "
+                                     f"₹{_inr(round(pace))}, which is {_times(pace / avg)} your average of ₹{_inr(round(avg))} over the "
                                      f"last {len(full_months)} month{'s' if len(full_months) > 1 else ''}."})
 
     # 3) Likely duplicates: same amount, same merchant, within a day
@@ -261,8 +267,8 @@ def spending_flags(lo=None, hi=None):
                 same = a["date"] == b["date"]
                 flags.append({"type": "duplicate", "severity": "high", "category": a["category"], "amount": round(a["amount"]),
                               "date": b["date"], "id": b["id"],
-                              "title": f"Possible double charge: ₹{round(a['amount']):,} for {a['description']}",
-                              "why": f"Two identical ₹{round(a['amount']):,} entries for “{a['description']}” "
+                              "title": f"Possible double charge: ₹{_inr(round(a['amount']))} for {a['description']}",
+                              "why": f"Two identical ₹{_inr(round(a['amount']))} entries for “{a['description']}” "
                                      f"{'on ' + _fmt_date(a['date']) if same else 'on ' + _fmt_date(a['date']) + ' and ' + _fmt_date(b['date'])}. "
                                      "If you only paid once, delete one entry; if you were charged twice, ask the merchant or your bank for a refund."})
 
@@ -294,10 +300,10 @@ def spending_flags(lo=None, hi=None):
         extra = (f" You pay for {len(streaming)} streaming services ({', '.join(s[0]['description'] for s in streaming)}); "
                  "most people only watch one at a time." if len(streaming) >= 2 and _STREAMING.search(last["description"]) else "")
         flags.append({"type": "subscription", "severity": "low", "category": last["category"], "amount": round(amt),
-                      "title": f"{last['description']}: ₹{round(amt):,} a month (₹{round(amt * 12):,} a year)",
+                      "title": f"{last['description']}: ₹{_inr(round(amt))} a month (₹{_inr(round(amt * 12))} a year)",
                       "why": f"Charged in {len(months)} month{'s' if len(months) > 1 else ''} since {since}"
                              f"{', last on ' + _fmt_date(last['date']) if quiet else ''}. Subscriptions are easy to forget: "
-                             f"if you haven't used it in the last few weeks, cancelling saves ₹{round(amt * 12):,} a year.{extra}"})
+                             f"if you haven't used it in the last few weeks, cancelling saves ₹{_inr(round(amt * 12))} a year.{extra}"})
 
     # 5) Small leaks: many small purchases of the same kind, or fees
     leak_groups = {}
@@ -312,9 +318,9 @@ def spending_flags(lo=None, hi=None):
             label = "Delivery, platform and convenience fees" if is_fee else rs[-1]["description"]
             flags.append({"type": "leak", "severity": "medium" if total >= 1000 else "low", "category": rs[-1]["category"],
                           "amount": round(total),
-                          "title": f"{label}: ₹{round(total):,} in small amounts",
-                          "why": f"{len(rs)} charges averaging ₹{round(total / len(rs)):,} in the last {days} days. Each one is small, "
-                                 f"but at this rate they add up to about ₹{round(total / days * 365):,} a year. "
+                          "title": f"{label}: ₹{_inr(round(total))} in small amounts",
+                          "why": f"{len(rs)} charges averaging ₹{_inr(round(total / len(rs)))} in the last {days} days. Each one is small, "
+                                 f"but at this rate they add up to about ₹{_inr(round(total / days * 365))} a year. "
                                  + ("Ordering less often, or picking up yourself, removes them entirely." if is_fee
                                     else "Try a weekly cap or buying in bulk.")})
 
@@ -397,7 +403,7 @@ def health_score(income=None):
         rate = (income - avg_spend) / income
         pts = round(max(0, min(rate / .2, 1)) * 30)
         parts.append({"name": "Savings rate", "points": pts, "max": 30,
-                      "why": f"You spend about ₹{round(avg_spend):,} a month of your ₹{round(income):,} income, saving about "
+                      "why": f"You spend about ₹{_inr(round(avg_spend))} a month of your ₹{_inr(round(income))} income, saving about "
                              f"{max(round(rate * 100), 0)}%. The usual target is 20% or more."})
     else:
         parts.append({"name": "Savings rate", "points": 15, "max": 30,
@@ -406,13 +412,19 @@ def health_score(income=None):
     # Budget adherence (25)
     budgeted = [c for c in s["categories"] if c["budget"]]
     if budgeted and s["txn_count"]:
-        k = s["days_in_month"] / max(s["days_elapsed"], 1) if s["is_current"] else 1
+        early = s["is_current"] and s["days_elapsed"] < 7   # in the first week only what is already over counts
+        k = 1 if early or not s["is_current"] else s["days_in_month"] / max(s["days_elapsed"], 1)
         within = [c for c in budgeted if c["spent"] * k <= c["budget"]]
         pts = round(len(within) / len(budgeted) * 25)
         over = [c["category"] for c in budgeted if c not in within]
-        parts.append({"name": "Sticking to budgets", "points": pts, "max": 25,
-                      "why": f"{len(within)} of {len(budgeted)} categories are on track to stay within their limit this month"
-                             + (f"; {', '.join(over[:3])} {'is' if len(over) == 1 else 'are'} heading over." if over else ".")})
+        if early:
+            why = (f"{len(within)} of {len(budgeted)} categories are still within their limit"
+                   + (f"; {', '.join(over[:3])} {'is' if len(over) == 1 else 'are'} already over." if over else ".")
+                   + " Pace-based checks start after the first week.")
+        else:
+            why = (f"{len(within)} of {len(budgeted)} categories are on track to stay within their limit this month"
+                   + (f"; {', '.join(over[:3])} {'is' if len(over) == 1 else 'are'} heading over." if over else "."))
+        parts.append({"name": "Sticking to budgets", "points": pts, "max": 25, "why": why})
     else:
         parts.append({"name": "Sticking to budgets", "points": 12, "max": 25, "why": "Not enough data this month yet (half marks)."})
 
@@ -433,7 +445,7 @@ def health_score(income=None):
     pts = max(0, 15 - 4 * len([f for f in flags if f["severity"] == "high"]) - 2 * len([f for f in flags if f["severity"] == "medium"]))
     parts.append({"name": "Unusual spending", "points": pts, "max": 15,
                   "why": "No unusual spending in the last 30 days." if not serious else
-                  f"{len(serious)} item{'s' if len(serious) > 1 else ''} flagged in the last 30 days (see Unusual spending)."})
+                  f"{len(serious)} serious item{'s' if len(serious) > 1 else ''} among the flags in the last 30 days (see Unusual spending)."})
 
     # Safety net (10)
     goals = db.list_goals()
@@ -442,7 +454,7 @@ def health_score(income=None):
         pct = min(ef["saved"] / ef["target"], 1)
         months_cover = ef["saved"] / avg_spend if avg_spend else 0
         parts.append({"name": "Emergency fund", "points": round(pct * 10), "max": 10,
-                      "why": f"Your emergency fund is {round(pct * 100)}% of its ₹{round(ef['target']):,} target, about "
+                      "why": f"Your emergency fund is {round(pct * 100)}% of its ₹{_inr(round(ef['target']))} target, about "
                              f"{months_cover:.1f} month{'s' if round(months_cover, 1) != 1 else ''} of spending. Aim for 3 to 6 months."})
     else:
         parts.append({"name": "Emergency fund", "points": 0, "max": 10,
@@ -453,3 +465,40 @@ def health_score(income=None):
     weakest = min(parts, key=lambda p: p["points"] / p["max"])
     return {"score": score, "grade": grade, "parts": parts,
             "focus": f"Biggest opportunity: {weakest['name'].lower()}. {weakest['why']}"}
+
+
+# ======================================================================
+# Savings: what is left of the monthly income after spending
+# ======================================================================
+def savings(income=None, months=6):
+    """Savings worked out for the user: income minus spending, this month (so far and at the current pace)
+    and for each complete month before it. Income is the one monthly figure on the Plan page."""
+    s = summary()
+    hist = [h for h in monthly_history(months) if not h["month"].endswith("(projected)")][::-1]  # oldest first
+    goals = db.list_goals()
+    out = {"income": round(income) if income else None, "month": s["month"],
+           "spent": s["total_spent"], "projected": s["projected"],
+           "days_elapsed": s["days_elapsed"], "days_in_month": s["days_in_month"],
+           "goals_saved": round(sum(g["saved"] for g in goals)), "goals_target": round(sum(g["target"] for g in goals)),
+           "history": [{"month": h["month"], "spent": h["total"]} for h in hist]}
+    if not income:
+        return out
+    pct = lambda v: round(v / income * 100)
+    # Month-end estimate: the current pace once a week has passed; before that one day says little,
+    # so use a usual month (never less than what is already spent).
+    usual = round(sum(h["spent"] for h in out["history"]) / len(out["history"])) if out["history"] else None
+    if s["days_elapsed"] >= 7 or usual is None:
+        expected, basis = s["projected"], "pace"
+    else:
+        expected, basis = max(usual, s["total_spent"]), "usual"
+    out.update({"so_far": round(income - s["total_spent"]), "expected_spend": round(expected), "basis": basis,
+                "this_month": round(income - expected), "rate": pct(income - expected),
+                "target": round(income * .2)})
+    for h in out["history"]:
+        h["saved"] = round(income - h["spent"]); h["rate"] = pct(income - h["spent"])
+    if out["history"]:
+        done = [h["saved"] for h in out["history"]]
+        out["total"] = sum(done)
+        out["average"] = round(sum(done) / len(done))
+        out["last_month"] = out["history"][-1]["saved"]
+    return out

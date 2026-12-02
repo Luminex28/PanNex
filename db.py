@@ -44,13 +44,15 @@ DEFAULT_BUDGETS = {
 # Choices offered for custom categories (kept to fixed lists so nothing arbitrary is stored or rendered)
 ICONS = ["paw", "home", "plane", "gift", "coffee", "glass", "gamepad", "dumbbell", "sparkles", "baby", "car", "phone",
          "receipt", "grad", "wrench", "briefcase", "sprout", "music", "book", "pill", "pizza", "fuel", "puzzle", "wallet"]
-COLORS = ["#059669", "#166534", "#0D9488", "#0284C7", "#4F46E5", "#7C3AED", "#DC2626", "#991B1B", "#65A30D", "#64748B"]
+COLORS = ["#004225", "#5E8B6E", "#6B7B2E", "#B8964A", "#8A6A1F", "#A08C6A", "#4A4A4A", "#7D8076", "#5B6770", "#7A2E2A"]
+_OLD_COLORS = ["#059669", "#166534", "#0D9488", "#0284C7", "#4F46E5", "#7C3AED", "#DC2626", "#991B1B", "#65A30D", "#64748B"]  # forest/emerald era
 # Categories saved before the switch to line icons stored an emoji and an older colour: show them with the new set.
 _LEGACY_ICONS = dict(zip(["🐶", "🏠", "✈️", "🎁", "☕", "🍺", "🎮", "🏋️", "💄", "👶", "🚗", "📱", "🧾", "🎓", "🛠️", "💼",
                           "🌱", "🎵", "📚", "💊", "🍕", "⛽", "🧸", "💰"], ICONS))
 _LEGACY_COLORS = dict(zip(["#ff9500", "#34c759", "#007aff", "#ff2d55", "#ffb400", "#af52de", "#5856d6", "#00c7be", "#a2845e", "#8e8e93"],
                           ["#059669", "#166534", "#0284C7", "#DC2626", "#65A30D", "#7C3AED", "#4F46E5", "#0D9488", "#64748B", "#64748B"]))
 _LEGACY_COLORS.update({"#DB2777": "#DC2626", "#E11D48": "#991B1B"})  # pinks from the first green palette
+_LEGACY_COLORS = {k: dict(zip(_OLD_COLORS, COLORS)).get(v, v) for k, v in _LEGACY_COLORS.items()} | dict(zip(_OLD_COLORS, COLORS))
 MAX_CUSTOM_CATEGORIES = 20
 _SPLIT_TABLES = ("split_shares", "split_settlements", "split_expenses", "split_members", "split_groups")  # children first
 _user = contextvars.ContextVar("bb_user_id", default=None)
@@ -449,6 +451,8 @@ def seed_demo(c, user_id):
     rng = random.Random(42)
     t = today()
     start = (t.replace(day=1) - timedelta(days=1)).replace(day=1)  # first day of last month
+    if t.day < 15:  # early in a month, add one more month so the history is never thin (flags and savings need it)
+        start = (start - timedelta(days=1)).replace(day=1)
     rows, d, now = [], start, _now()
     while d <= t:
         for _ in range(rng.choice([1, 2, 2])):  # food-heavy, a few purchases on most days
@@ -457,7 +461,10 @@ def seed_demo(c, user_id):
             )[0]
             rows.append((user_id, d.isoformat(), round(rng.uniform(lo, hi)), cat, desc, "demo", now))
         d += timedelta(days=1)
-    for m_start in (start, t.replace(day=1)):  # fixed monthly items for both months
+    month_starts, m = [], start
+    while m <= t:
+        month_starts.append(m); m = (m + timedelta(days=32)).replace(day=1)
+    for m_start in month_starts:  # fixed monthly items for every month covered
         for desc, cat, amt, day in [
             ("Mobile recharge", "Bills & Utilities", 299, 3), ("WiFi bill", "Bills & Utilities", 699, 5),
             ("Electricity bill", "Bills & Utilities", 870, 9), ("Netflix subscription", "Entertainment", 199, 7),

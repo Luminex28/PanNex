@@ -33,7 +33,7 @@ function show(data, name) {
   const credits = rows.filter((r) => r.type === "credit").length, dup = rows.filter((r) => r.note === "Already in your expenses").length;
   $("#r-sub").textContent = `${rows.length} rows found · ${data.spend_count} spends` + (credits ? ` · ${credits} money in` : "") + (dup ? ` · ${dup} already saved` : "")
     + ". Check the categories, untick anything you don't want, then save.";
-  $("#r-engine").textContent = data.engine === "gemini" ? "Categorised by Gemini" : "Rule-based categories";
+  $("#r-engine").textContent = data.engine === "gemini" ? "Categorised by Gemini" : "Categorised by built-in rules";
   $("#r-engine").className = "pill" + (data.engine === "gemini" ? " live" : "");
   draw();
 }

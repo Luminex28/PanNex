@@ -51,8 +51,8 @@ async function openCatSheet() {
   try {
     if (!catChoices) {
       catChoices = await api("/api/categories");
-      $("#icon-grid").innerHTML = catChoices.icons.map((i) => `<button type="button" class="pick" aria-pressed="false" data-i="${i}" aria-label="Icon ${i}">${ico(i)}</button>`).join("");
-      $("#color-grid").innerHTML = catChoices.colors.map((c) => `<button type="button" class="swatch" aria-pressed="false" data-col="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join("");
+      $("#icon-grid").innerHTML = catChoices.icons.map((i) => `<button type="button" class="pick" aria-pressed="false" data-i="${i}" aria-label="${i.replace(/-/g, " ")} icon">${ico(i)}</button>`).join("");
+      $("#color-grid").innerHTML = catChoices.colors.map((c) => `<button type="button" class="swatch" aria-pressed="false" data-col="${c}" style="background:${c}" aria-label="${esc(colorName(c))}" title="${esc(colorName(c))}"></button>`).join("");
     }
   } catch (err) { toast(err.message, { kind: "bad" }); return; }
   catForm.reset();
@@ -65,7 +65,6 @@ async function openCatSheet() {
 $("#icon-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (!b) return; pickIcon = b.dataset.i; $$("#icon-grid .pick").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
 $("#color-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-col]"); if (!b) return; pickColor = b.dataset.col; $$("#color-grid .swatch").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
 catSheet.addEventListener("click", (e) => { if (e.target === catSheet) catSheet.close(); });
-$("#new-cat-link").addEventListener("click", openCatSheet);
 catForm.addEventListener("submit", async (e) => {
   if (e.submitter && e.submitter.value === "cancel") return;   // method=dialog closes it
   e.preventDefault();

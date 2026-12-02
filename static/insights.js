@@ -35,7 +35,7 @@ async function load() {
     ? `<div style="display:flex;gap:28px;flex-wrap:wrap">
         <div class="metric"><div class="k">This month</div><div class="v">${inr(s.total_spent)}</div></div>
         <div class="metric"><div class="k">Last month (full)</div><div class="v">${inr(s.prev_month_total)}</div></div>
-        <div class="metric"><div class="k">Same point last month</div><div class="v ${ch > 0 ? "over" : ""}">${ch == null ? "–" : (ch > 0 ? "↑ " : "↓ ") + Math.abs(ch) + "%"}</div></div></div>`
+        <div class="metric"><div class="k">Same point last month</div><div class="v ${ch > 0 ? "over" : ""}">${ch == null ? (s.is_current && s.days_elapsed < 7 ? `<span class="muted small" style="font-weight:400">Shown after the first week</span>` : "–") : (ch > 0 ? "↑ " : "↓ ") + Math.abs(ch) + "%"}</div></div></div>`
     : `<p class="muted">No data for the previous month.</p>`;
 
   $("#ai-card").hidden = !s.is_current;
@@ -49,7 +49,7 @@ const FLAG_LABEL = { outlier: "Unusually large", category_spike: "Running high",
 async function loadFlags() {
   try {
     const r = await api("/api/flags");
-    $("#flag-count").textContent = r.flags.length ? `${r.flags.length} to review` : "All clear";
+    $("#flag-count").textContent = r.flags.length ? `${r.flags.length} to review${r.flags.filter((f) => f.severity !== "low").length ? `, ${r.flags.filter((f) => f.severity !== "low").length} serious` : ""}` : "All clear";
     $("#flag-count").className = "pill" + (r.flags.some((f) => f.severity === "high") ? " over" : r.flags.length ? " warn" : " live");
     $("#flag-top").textContent = r.flags.length ? (r.flags.find((f) => f.severity !== "low") || r.flags[0]).title : "Nothing unusual in the last 30 days";
     $("#flags").innerHTML = r.flags.map((f) => `<div class="flag"><div class="top"><span class="sev ${f.severity}" title="${f.severity}"></span>
@@ -60,10 +60,10 @@ async function loadFlags() {
     $("#nw").innerHTML = nw.total ? `
       <div class="split" role="img" aria-label="Needs ${Math.round(nw.needs / t * 100)}%, wants ${nw.wants_pct}%">
         <div class="need" style="width:${nw.needs / t * 100}%"></div><div class="want" style="width:${nw.wants / t * 100}%"></div></div>
-      <div class="split-legend"><span><i style="background:var(--blue)"></i>Needs <b>${inr(nw.needs)}</b></span>
+      <div class="split-legend"><span><i style="background:var(--seg-n)"></i>Needs <b>${inr(nw.needs)}</b></span>
         <span><i style="background:var(--want)"></i>Wants <b>${inr(nw.wants)}</b> (${nw.wants_pct}%)</span></div>
       <p class="muted small" style="margin-top:10px">${nw.guideline
-        ? `50/30/20 guide for your ${inr(nw.income)} income: needs up to ${inr(nw.guideline.needs)}, wants up to ${inr(nw.guideline.wants)}, save ${inr(nw.guideline.savings)}. Wants so far: ${nw.wants <= nw.guideline.wants ? "within" : "over"} the guide.`
+        ? `50/30/20 guide for your ${inr(nw.income)} income: needs up to ${inr(nw.guideline.needs)}, wants up to ${inr(nw.guideline.wants)}, save ${inr(nw.guideline.savings)}. Wants are ${nw.wants_pct}% of what you've spent; the guide keeps them to about a third.`
         : `Needs are essentials (groceries, bills, transport, health, education); wants are the rest. <a href="/budgets">Add your income</a> to compare with the 50/30/20 guide.`}</p>
       <div class="muted small" style="margin-top:8px">${nw.categories.map((c) => `${esc(c.category)}: ${c.kind}`).join(" · ")}</div>`
       : `<p class="muted">No spending this month yet.</p>`;
@@ -84,10 +84,10 @@ async function loadHealth() {
 async function loadInsights(force) {
   $("#insights").innerHTML = `<p class="muted">Analysing your spending…</p>`;
   try {
-    const r = await api("/api/insights" + (force ? "?refresh=1" : ""));
+    const [r, w] = await Promise.all([api("/api/insights" + (force ? "?refresh=1" : "")), api("/api/weekly").catch(() => null)]);
     $("#engine").textContent = engineLabel(r.engine);
-    $("#insights").innerHTML = `<h3>Spending patterns</h3><ul>${r.insights.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>
-      <h3>Savings suggestions</h3><ul>${r.tips.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
+    $("#insights").innerHTML = (w && w.text ? `<h2>This week</h2><p>${esc(w.text)}</p>` : "") + `<h2>Spending patterns</h2><ul>${r.insights.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>
+      <h2>Savings suggestions</h2><ul>${r.tips.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
   } catch (e) { $("#insights").innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 $("#refresh").onclick = () => loadInsights(true);
@@ -105,6 +105,7 @@ async function whatIf() {
   try {
     const r = await api(`/api/what-if?category=${encodeURIComponent(cat)}&pct=${pct}`);
     const within = r.new_projected <= r.budget_total;
+    if (r.early) { $("#wi-out").innerHTML = `<div class="muted">The what-if works from this month's pace, which settles after the first week. Try it again in a few days.</div>`; return; }
     $("#wi-out").innerHTML = `<div class="big">${inr(r.monthly_saving)} <span class="muted small" style="font-weight:400">saved per month at your pace</span></div>
       <div>${inr(r.rest_of_month_saving)} for the rest of this month</div>
       <div class="muted">Projected month-end ${inr(r.projected)} → <b style="color:var(--label)">${inr(r.new_projected)}</b> · ${within ? "within" : "still over"} your ${inr(r.budget_total)} budget</div>`;

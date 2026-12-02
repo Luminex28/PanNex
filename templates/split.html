@@ -49,7 +49,7 @@
               <input class="field" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="Amount ₹" required aria-label="Amount">
               <input class="field" name="date" type="date" required aria-label="Date">
               <label class="sp-l">Paid by<select class="field" name="paid_by" id="paid-by"></select></label>
-              <label class="sp-l">Category<select class="field" name="category">{% for c in categories %}<option {{ 'selected' if c == 'Groceries' }}>{{ c }}</option>{% endfor %}</select></label>
+              <label class="sp-l">Category<select class="field" name="category"><option value="" selected>Auto, from the description</option>{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></label>
             </div>
             <div>
               <div class="sp-who-head"><span class="muted small">Who's sharing this?</span>
@@ -74,7 +74,7 @@
             <button class="btn">Add</button>
           </form></section>
 
-        <button class="btn danger" id="delete-group" style="justify-self:start">Delete this group</button>
+        <button class="link-btn small quiet-danger" id="delete-group" style="justify-self:start">Delete this group</button>
       </div>
     </div>
   </div>

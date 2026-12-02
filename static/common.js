@@ -3,22 +3,22 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const inr = (n) => "₹" + Math.round(n).toLocaleString("en-IN");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const inrx = (n) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-const engineLabel = (e) => (e === "gemini" ? "Gemini" : "Rule-based");
+const engineLabel = (e) => (e === "gemini" ? "Gemini AI" : "Built-in rules");
 
 // Line icons from the sprite in _icons.html
 const ico = (name, cls = "ico") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
-// Category look: one line icon + one colour each (greens and cool tones; no orange or yellow)
+// Category look: one line icon each. Icons share one quiet style (see .cat-ico); the colour is only used in charts.
 const CAT = {
-  "Food & Dining": ["utensils", "#059669"], "Groceries": ["cart", "#166534"], "Transport": ["car", "#0284C7"],
-  "Shopping": ["bag", "#DC2626"], "Bills & Utilities": ["zap", "#4F46E5"], "Entertainment": ["film", "#7C3AED"],
-  "Education": ["book-open", "#0D9488"], "Health": ["pill", "#0891B2"], "Other": ["dots", "#64748B"],
+  "Food & Dining": ["utensils", "#B8964A"], "Groceries": ["cart", "#004225"], "Transport": ["car", "#5B6770"],
+  "Shopping": ["bag", "#7A2E2A"], "Bills & Utilities": ["zap", "#4A4A4A"], "Entertainment": ["film", "#8A6A1F"],
+  "Education": ["book-open", "#5E8B6E"], "Health": ["pill", "#6B7B2E"], "Other": ["dots", "#A08C6A"],
 };
 Object.assign(CAT, window.CATEGORY_META || {});   // the user's own categories: [icon name, colour]
-const catIcon = (name, cls = "icon") => {
-  const [g, c] = CAT[name] || CAT.Other;
-  return `<span class="${cls}" style="background:color-mix(in srgb, ${c} 13%, transparent);color:${c}" aria-hidden="true">${ico(g)}</span>`;
-};
+const catIcon = (name, cls = "icon") => `<span class="${cls} cat-ico" aria-hidden="true">${ico((CAT[name] || CAT.Other)[0])}</span>`;
+const COLOR_NAMES = { "#004225": "Racing green", "#5E8B6E": "Sage", "#6B7B2E": "Olive", "#B8964A": "Champagne gold", "#8A6A1F": "Bronze",
+  "#A08C6A": "Taupe", "#4A4A4A": "Graphite", "#7D8076": "Pewter", "#5B6770": "Slate", "#7A2E2A": "Oxblood" };
+const colorName = (c) => COLOR_NAMES[String(c).toUpperCase()] || c;
 const catColor = (name) => (CAT[name] || CAT.Other)[1];
 
 async function api(path, opts = {}) {
@@ -33,14 +33,19 @@ async function api(path, opts = {}) {
 }
 
 let toastTimer;
-function toast(title, { sub = "", kind = "", action = null, ms = 4200 } = {}) {
+function toast(title, { sub = "", kind = "", action = null, ms } = {}) {
+  ms = ms ?? (action ? 8000 : kind === "bad" ? 6000 : 4200);   // an Undo needs time to reach; errors need time to read
   const t = $("#toast"), btn = $("button", t);
   t.className = kind; $(".msg", t).innerHTML = `${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ""}`;
   $(".dot", t).innerHTML = ico(kind === "bad" || kind === "warn" ? "alert" : "check");
   btn.hidden = !action;
   if (action) { btn.textContent = action.label; btn.onclick = () => { clearTimeout(toastTimer); t.classList.remove("show"); action.run(); }; }
   void t.offsetWidth; t.classList.add("show");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), ms);
+  const hide = () => { clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), ms); };
+  hide();
+  // hovering or focusing the toast keeps it open (the Undo button must not vanish under the pointer)
+  t.onmouseenter = t.onfocusin = () => clearTimeout(toastTimer);
+  t.onmouseleave = t.onfocusout = hide;
   if (navigator.vibrate) navigator.vibrate(kind === "bad" ? [20, 40, 20] : 12);
 }
 

@@ -862,8 +862,8 @@ def api_split_add_expense(gid):
     v, e = _clean_expense({**d, "category": d.get("category") or "Other"})
     if e:
         return e
-    if v["category"] not in db.user_categories():
-        v["category"] = ai.categorize_rules(v["description"])
+    if not d.get("category") or v["category"] not in db.user_categories():   # "Auto": pick it from the description
+        v["category"] = ai.categorize_rules(v["description"]) if v["description"] else "Other"
     ids = {m["id"] for m in group["members"]}
     try:
         paid_by = int(d.get("paid_by"))
@@ -994,6 +994,11 @@ def api_flags():
 @app.get("/api/health-score")
 def api_health_score():
     return jsonify(analytics.health_score(db.get_income()))
+
+
+@app.get("/api/savings")
+def api_savings():
+    return jsonify(analytics.savings(db.get_income()))
 
 
 @app.get("/api/income")

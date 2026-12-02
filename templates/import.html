@@ -5,7 +5,7 @@
   <a href="/add" aria-label="Back to add" style="font-size:28px;line-height:1;padding-right:4px">‹</a>
   <div class="titles"><h1 class="large-title">Import statement</h1>
     <p class="subtitle">Upload a bank or UPI statement. Gemini reads it and sorts every row into a category.</p></div>
-  <span class="pill {{ 'live' if ai_live else '' }}">{{ 'Gemini on' if ai_live else 'Rules mode' }}</span>
+  <span class="pill {{ 'live' if ai_live else '' }}">{{ 'AI on' if ai_live else 'AI off' }}</span>
 </header>
 
 <div class="stack">
@@ -20,7 +20,7 @@
       <button class="btn primary" id="sample">Try a sample UPI statement</button>
       <a class="btn" href="/api/statement/sample.csv" download>Download the sample CSV</a>
     </div>
-    {% if not ai_live %}<p class="muted small" style="margin-top:10px">Rules mode: CSV files work offline. Reading PDFs and screenshots needs a Gemini key.</p>{% endif %}
+    {% if not ai_live %}<p class="muted small" style="margin-top:10px">Without AI, CSV files still work. Reading PDFs and screenshots needs a Gemini key.</p>{% endif %}
     <p class="muted small" style="margin-top:6px">Nothing is saved until you review the rows and press Save. Money coming in (salary, refunds) is left out by default.</p>
   </section>
 

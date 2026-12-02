@@ -18,6 +18,7 @@ import requests
 
 import analytics
 import db
+from money import inr as _inr
 
 log = logging.getLogger("ai")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
@@ -432,7 +433,7 @@ def parse_goal(text: str):
             k = t.month - 1 + int(n.group(1)); yr, mo = t.year + k // 12, k % 12 + 1
             deadline = f"{yr}-{mo:02d}-{calendar.monthrange(yr, mo)[1]:02d}"
     purpose = re.search(r"\bfor\s+(?:a |an |my |the )?([a-z][a-z ]{1,30}?)(?:\s+by\b|\s+in\b|$)", text, re.I)
-    name = purpose.group(1).strip().capitalize() if purpose else f"Save ₹{round(target):,}"
+    name = purpose.group(1).strip().capitalize() if purpose else f"Save ₹{_inr(round(target))}"
     return {"name": name[:60], "target": target, "deadline": deadline}
 
 
@@ -448,11 +449,11 @@ def what_if_answer(q: str):
     if not cat:
         return None
     r = analytics.what_if(cat, float(pct_m.group(1)) if pct_m else 10)
-    tail = ("That keeps you within your ₹{b:,} budget." if r["new_projected"] <= r["budget_total"]
-            else "You'd still be about ₹{o:,} over your ₹{b:,} budget.").format(b=r["budget_total"], o=r["new_projected"] - r["budget_total"])
-    return (f"If you cut {cat} by {r['pct']:g}%, you'd save about ₹{r['monthly_saving']:,} a month at your current pace "
-            f"(₹{r['rest_of_month_saving']:,} for the rest of this month). Projected month-end drops from "
-            f"₹{r['projected']:,} to ₹{r['new_projected']:,}. {tail}")
+    tail = (f"That keeps you within your ₹{_inr(r['budget_total'])} budget." if r["new_projected"] <= r["budget_total"]
+            else f"You'd still be about ₹{_inr(r['new_projected'] - r['budget_total'])} over your ₹{_inr(r['budget_total'])} budget.")
+    return (f"If you cut {cat} by {r['pct']:g}%, you'd save about ₹{_inr(r['monthly_saving'])} a month at your current pace "
+            f"(₹{_inr(r['rest_of_month_saving'])} for the rest of this month). Projected month-end drops from "
+            f"₹{_inr(r['projected'])} to ₹{_inr(r['new_projected'])}. {tail}")
 
 
 # ---------------- Weekly check-in ----------------
@@ -478,14 +479,22 @@ def weekly_rules(w):
     if not w["txn_count"]:
         return "No expenses logged this week yet. Log as you spend and your check-in appears here."
     ch = w["change_vs_last_week_pct"]
-    cmp_ = "" if ch is None else f", {'up' if ch > 0 else 'down'} {abs(ch)}% on the same days last week"
+    d = w.get("diff_vs_last_week", 0)
+    if ch is not None:
+        cmp_ = f", {'up' if ch > 0 else 'down'} {abs(ch)}% on the same days last week"
+    elif w["prev_week_total"] and d:
+        cmp_ = f", ₹{_inr(abs(d))} {'more' if d > 0 else 'less'} than the same days last week"
+    else:
+        cmp_ = ""
     big = w["biggest"]
-    return (f"This week you've spent ₹{w['week_total']:,} across {w['txn_count']} expense{'' if w['txn_count'] == 1 else 's'}{cmp_}. "
-            f"{w['top_category']} led at ₹{w['top_amount']:,}; your biggest single expense was {big['description']} (₹{round(big['amount']):,}).")
+    return (f"This week you've spent ₹{_inr(w['week_total'])} across {w['txn_count']} expense{'' if w['txn_count'] == 1 else 's'}{cmp_}. "
+            f"{w['top_category']} led at ₹{_inr(w['top_amount'])}; your biggest single expense was {big['description']} (₹{_inr(round(big['amount']))}).")
 
 
 # ---------------- Insights & savings tips ----------------
 def _compact(s):
+    if s["is_current"] and s["days_elapsed"] < 7:   # too early to project: don't give the model a number to repeat
+        s = {**s, "projected": None, "remaining": s["remaining"]}
     return {k: s[k] for k in ("month", "days_elapsed", "days_in_month", "total_spent", "budget_total",
                               "remaining", "projected", "prev_month_total", "change_vs_last_month_pct",
                               "week_total", "today_total")} | {"categories": s["categories"]}
@@ -526,26 +535,29 @@ def insights_rules(s):
     if cats:
         top = cats[0]
         share = round(top["spent"] / s["total_spent"] * 100) if s["total_spent"] else 0
-        ins.append(f"{top['category']} is your biggest category at ₹{top['spent']:,} ({share}% of this month's spending).")
+        ins.append(f"{top['category']} is your biggest category at ₹{_inr(top['spent'])} ({share}% of this month's spending).")
     if s["change_vs_last_month_pct"] is not None:
         ch = s["change_vs_last_month_pct"]
         word = "up" if ch > 0 else "down"
         ins.append(f"Spending is {word} {abs(ch)}% compared with the same point last month.")
-    if s["is_current"] and s["budget_total"]:
+    if s["is_current"] and s["budget_total"] and s["days_elapsed"] < 7:
+        ins.append(f"₹{_inr(s['total_spent'])} spent in the first {s['days_elapsed']} day{'s' if s['days_elapsed'] > 1 else ''}; "
+                   "a month-end projection appears after the first week.")
+    elif s["is_current"] and s["budget_total"]:
         if s["projected"] > s["budget_total"]:
-            ins.append(f"At the current pace you'll reach about ₹{s['projected']:,}, "
-                       f"₹{s['projected'] - s['budget_total']:,} above your ₹{s['budget_total']:,} budget.")
+            ins.append(f"At the current pace you'll reach about ₹{_inr(s['projected'])}, "
+                       f"₹{_inr(s['projected'] - s['budget_total'])} above your ₹{_inr(s['budget_total'])} budget.")
         else:
-            ins.append(f"You're on track: projected ₹{s['projected']:,} against a ₹{s['budget_total']:,} budget.")
+            ins.append(f"You're on track: projected ₹{_inr(s['projected'])} against a ₹{_inr(s['budget_total'])} budget.")
     over = [c for c in cats if c["status"] == "over"]
     for c in over[:2]:
         extra = c["spent"] - c["budget"]
-        tips.append(f"{c['category']} is ₹{extra:,} over budget. Setting a weekly cap of about "
-                    f"₹{round(c['budget'] / 4):,} can help you stay within ₹{c['budget']:,}.")
+        tips.append(f"{c['category']} is ₹{_inr(extra)} over budget. Setting a weekly cap of about "
+                    f"₹{_inr(round(c['budget'] / 4))} can help you stay within ₹{_inr(c['budget'])}.")
     flex = [c for c in cats if c["category"] in ("Food & Dining", "Shopping", "Entertainment")]
     if flex:
         f = max(flex, key=lambda c: c["spent"])
-        tips.append(f"Trimming {f['category']} by 10% would save about ₹{round(f['spent'] * 0.1):,} this month.")
+        tips.append(f"Trimming {f['category']} by 10% would save about ₹{_inr(round(f['spent'] * 0.1))} this month.")
     tips.append("Log expenses the moment they happen (voice or quick add); small daily purchases add up fastest.")
     return {"insights": ins[:4], "tips": tips[:4]}
 
@@ -594,19 +606,19 @@ def answer_rules(q):
     if any(w in low for w in ("left", "remaining", "remain")):
         if cat:
             c = next(x for x in s["categories"] if x["category"] == cat)
-            return f"You have ₹{c['budget'] - c['spent']:,} left in {cat} this month (₹{c['spent']:,} of ₹{c['budget']:,} used)."
-        return f"You have ₹{s['remaining']:,} left of your ₹{s['budget_total']:,} budget this month."
+            return f"You have ₹{_inr(c['budget'] - c['spent'])} left in {cat} this month (₹{_inr(c['spent'])} of ₹{_inr(c['budget'])} used)."
+        return f"You have ₹{_inr(s['remaining'])} left of your ₹{_inr(s['budget_total'])} budget this month."
     if any(w in low for w in ("most", "biggest", "highest", "top")):
         top = next((c for c in s["categories"] if c["spent"] > 0), None)
-        return f"Your top category this month is {top['category']} at ₹{top['spent']:,}." if top else "No spending logged yet."
+        return f"Your top category this month is {top['category']} at ₹{_inr(top['spent'])}." if top else "No spending logged yet."
     if "over budget" in low or "overspend" in low or "exceed" in low:
         over = [c for c in s["categories"] if c["status"] == "over"]
-        return ("Over budget: " + "; ".join(f"{c['category']} (₹{c['spent']:,} of ₹{c['budget']:,})" for c in over) + "."
+        return ("Over budget: " + "; ".join(f"{c['category']} (₹{_inr(c['spent'])} of ₹{_inr(c['budget'])})" for c in over) + "."
                 if over else "Nothing is over budget right now.")
     if any(w in low for w in ("spent", "spend", "spending", "total", "how much")):
         total = _period_total(period, cat)
         label = {"today": "today", "week": "this week", "last_month": "last month", "month": "this month"}[period]
-        return f"You've spent ₹{total:,}{' on ' + cat if cat else ''} {label}."
+        return f"You've spent ₹{_inr(total)}{' on ' + cat if cat else ''} {label}."
     if any(w in low for w in ("save", "saving", "tip", "reduce", "cut")):
         r = insights_rules(s)
         return " ".join(r["tips"][:2])
@@ -707,11 +719,11 @@ def _baseline_reason(c, v, months):
     if not v["avg"]:
         return f"No {c} spending in the last {span}, so no limit is needed. Add one if you expect a cost."
     if v["kind"] == "need":
-        return (f"A need. You averaged ₹{v['avg']:,} over the last {span}; ₹{v['limit']:,} covers that with a little headroom "
+        return (f"A need. You averaged ₹{_inr(v['avg'])} over the last {span}; ₹{_inr(v['limit'])} covers that with a little headroom "
                 "so a normal month doesn't trigger alerts.")
     cut = -v["change_pct"] if v["change_pct"] is not None else 0
-    return (f"A want. You averaged ₹{v['avg']:,} over the last {span}; ₹{v['limit']:,} is about {cut}% less, "
-            f"which frees about ₹{max(v['avg'] - v['limit'], 0):,} a month without cutting it out.")
+    return (f"A want. You averaged ₹{_inr(v['avg'])} over the last {span}; ₹{_inr(v['limit'])} is about {cut}% less, "
+            f"which frees about ₹{_inr(max(v['avg'] - v['limit'], 0))} a month without cutting it out.")
 
 
 def suggest_budget(income=None):
@@ -729,8 +741,8 @@ def suggest_budget(income=None):
         total = split["needs"] + split["wants"]
         return {"categories": cats, "total": total, "avg_total": 0, "income": split["income"], "months": [],
                 "savings": split["savings"], "savings_pct": round(split["savings"] / split["income"] * 100),
-                "summary": (f"No spending history yet, so this divides your ₹{split['income']:,} income with the 50/30/20 guide: "
-                            f"₹{split['needs']:,} for needs, ₹{split['wants']:,} for wants and ₹{split['savings']:,} to save. "
+                "summary": (f"No spending history yet, so this divides your ₹{_inr(split['income'])} income with the 50/30/20 guide: "
+                            f"₹{_inr(split['needs'])} for needs, ₹{_inr(split['wants'])} for wants and ₹{_inr(split['savings'])} to save. "
                             "Once you log a few weeks, suggestions will use your real spending.")}, "rules"
     rows = {c: {**v, "reason": _baseline_reason(c, v, months)} for c, v in base.items()}
     source = "rules"
@@ -770,11 +782,11 @@ def suggest_budget(income=None):
            "savings": round(income - total) if income else None,
            "savings_pct": round((income - total) / income * 100) if income else None}
     if not summary:
-        summary = (f"Based on {'last month' if months == 1 else f'the last {months} months'} (about ₹{avg_total:,} spent a month), this plan sets ₹{total:,} "
+        summary = (f"Based on {'last month' if months == 1 else f'the last {months} months'} (about ₹{_inr(avg_total)} spent a month), this plan sets ₹{_inr(total)} "
                    "a month in total, covering your needs and trimming wants.")
         if income:
-            summary += (f" With ₹{round(income):,} income that leaves about ₹{res['savings']:,} ({res['savings_pct']}%) to save."
-                        if res["savings"] >= 0 else f" That is still ₹{-res['savings']:,} more than your income, so wants need a deeper cut.")
+            summary += (f" With ₹{_inr(round(income))} income that leaves about ₹{_inr(res['savings'])} ({res['savings_pct']}%) to save."
+                        if res["savings"] >= 0 else f" That is still ₹{_inr(-res['savings'])} more than your income, so wants need a deeper cut.")
         else:
             summary += " Add your monthly income to aim for a 20% savings rate."
     res["summary"] = summary
@@ -826,14 +838,14 @@ def savings_plan(goal, income=None):
         plan["text"] = f"You've already reached {goal['name']}. Nice work!"
         return plan, "rules"
     purpose = "" if goal["name"].lower().startswith("save") else f" for {goal['name']}"
-    lines = [f"To save ₹{round(remaining):,}{purpose} by {when}, put aside about ₹{needed:,} a month."]
+    lines = [f"To save ₹{_inr(round(remaining))}{purpose} by {when}, put aside about ₹{_inr(needed)} a month."]
     if free is not None and free >= needed:
-        lines.append(f"You usually have about ₹{free:,} left after spending, so this fits already: move ₹{needed:,} to savings on payday, before you spend.")
+        lines.append(f"You usually have about ₹{_inr(free)} left after spending, so this fits already: move ₹{_inr(needed)} to savings on payday, before you spend.")
     if cuts:
         lines.append(("To make room, " if gap else "For a safety margin, ") + "cut "
-                     + ", ".join(f"{x['category']} by ₹{x['cut']:,} a month (₹{x['avg']:,} → ₹{x['new_limit']:,})" for x in cuts) + ".")
+                     + ", ".join(f"{x['category']} by ₹{_inr(x['cut'])} a month (₹{_inr(x['avg'])} → ₹{_inr(x['new_limit'])})" for x in cuts) + ".")
     if short:
-        lines.append(f"Even with these cuts you'd be about ₹{round(short):,} a month short: consider a later date or a smaller target.")
+        lines.append(f"Even with these cuts you'd be about ₹{_inr(round(short))} a month short: consider a later date or a smaller target.")
     plan["text"] = " ".join(lines)
     out = _gemini("Rewrite this savings plan as a friendly, motivating 3-4 sentence message. Keep EVERY number exactly as given and "
                   "do not add new numbers or investment advice.\n" + json.dumps({k: plan[k] for k in plan if k != "text"}) +

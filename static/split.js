@@ -76,7 +76,7 @@ function draw(g) {
 
   // people: who paid how much
   $("#people-list").innerHTML = g.members.map((m) => {
-    const b = m.balance, cls = b > 0.009 ? "live" : b < -0.009 ? "over" : "";
+    const b = m.balance, cls = b > 0.009 ? "live" : b < -0.009 ? "warn" : "";
     const label = b > 0.009 ? `gets ${money(b)}` : b < -0.009 ? `owes ${money(-b)}` : "settled";
     return `<div class="li" data-m="${m.id}"><span class="sp-av" aria-hidden="true">${esc(m.name.slice(0, 1).toUpperCase())}</span>
       <span class="txt"><button class="t sp-name" data-rename title="Rename">${esc(m.name)}${m.is_me && m.name.toLowerCase() !== "you" ? ' <span class="muted small">(you)</span>' : ""}</button>
@@ -134,8 +134,12 @@ $("#exp-form").addEventListener("submit", async (e) => {
       description: f.description.value.trim(), amount: Number(f.amount.value), category: f.category.value,
       date: f.date.value, paid_by: Number(f.paid_by.value), members: [...who] }) });
     const mine = g.members.find((m) => m.is_me), added = mine ? mine.share - before : 0;
+    const eid = Math.max(...g.expenses.map((x) => x.id)), gid = g.id;
     toast(`${money(Number(f.amount.value))} split ${who.size} ways`,
-      { sub: added > 0 ? `Your share ${money(added)} was added to your expenses.` : "You're not part of this one." });
+      { sub: added > 0 ? `Your share ${money(added)} was added to your expenses.` : "You're not part of this one.",
+        action: { label: "Undo", run: async () => {
+          try { draw(await api(`/api/split/groups/${gid}/expenses/${eid}`, { method: "DELETE" })); toast("Removed", { sub: "Your share was taken out of your expenses too.", ms: 2500 }); }
+          catch (err) { toast(err.message, { kind: "bad" }); } } } });
     f.description.value = ""; f.amount.value = "";
     draw(g);
   } catch (err) { toast(err.message, { kind: "bad" }); }
@@ -145,9 +149,14 @@ $("#settle").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-from]"); if (!b) return;
   b.disabled = true;
   try {
-    draw(await api(`/api/split/groups/${G.id}/settlements`, { method: "POST", body: JSON.stringify({
-      from: Number(b.dataset.from), to: Number(b.dataset.to), amount: Number(b.dataset.amt), date: today() }) }));
-    toast("Repayment recorded", { sub: `${nameOf(b.dataset.from)} → ${nameOf(b.dataset.to)} · ${money(b.dataset.amt)}` });
+    const g = await api(`/api/split/groups/${G.id}/settlements`, { method: "POST", body: JSON.stringify({
+      from: Number(b.dataset.from), to: Number(b.dataset.to), amount: Number(b.dataset.amt), date: today() }) });
+    draw(g);
+    const sid = Math.max(...g.settlements.map((x) => x.id)), gid = g.id;
+    toast("Repayment recorded", { sub: `${nameOf(b.dataset.from)} → ${nameOf(b.dataset.to)} · ${money(b.dataset.amt)}`,
+      action: { label: "Undo", run: async () => {
+        try { draw(await api(`/api/split/groups/${gid}/settlements/${sid}`, { method: "DELETE" })); toast("Repayment removed", { ms: 1600 }); }
+        catch (err) { toast(err.message, { kind: "bad" }); } } } });
   } catch (err) { toast(err.message, { kind: "bad" }); b.disabled = false; }
 });
 

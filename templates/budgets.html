@@ -1,69 +1,83 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="head">
-  <a href="/" aria-label="Back to dashboard" style="font-size:28px;line-height:1;padding-right:4px">‹</a>
-  <div class="titles"><h1 class="large-title">Plan</h1><p class="subtitle" id="total"></p></div>
+{% macro i(name) %}<svg class="ico" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+<header class="head plan-head">
+  <a href="/" class="back" aria-label="Back to dashboard">{{ i('arrow-right') }}</a>
+  <div class="titles"><h1 class="large-title">Plan</h1><p class="subtitle">Your savings, goals, budgets and bills.</p></div>
 </header>
 <div class="stack">
-  <section class="card" id="suggest-card" aria-label="Suggest my budget">
-    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <div style="flex:1;min-width:200px"><b style="font-size:19px">Suggest my budget</b>
-        <p class="muted small">AI looks at your last 2–3 months and your income, proposes a limit for each category and explains why.</p></div>
-      <span class="pill" id="sg-engine" hidden></span>
-    </div>
-    <div class="formrow" style="margin-top:14px;align-items:center">
-      <input class="field" id="income" type="number" inputmode="numeric" min="0" step="1000" placeholder="Monthly take-home income ₹" aria-label="Monthly take-home income">
-      <button class="btn primary" id="suggest"><svg class="ico" aria-hidden="true"><use href="#i-sparkles"/></svg> Suggest my budget</button>
-    </div>
-    <div id="sg-out" hidden style="margin-top:16px">
-      <p id="sg-summary"></p>
-      <div class="table-wrap" style="margin:12px -20px 0">
-        <table class="review sugg"><thead><tr><th scope="col">Category</th><th scope="col" class="num">Avg/mo</th><th scope="col" class="num">Suggested</th><th scope="col">Why</th></tr></thead><tbody id="sg-rows"></tbody></table>
-      </div>
-      <div class="import-actions"><button class="btn primary" id="sg-apply">Use these limits</button><button class="btn" id="sg-close">Not now</button></div>
-    </div>
+  <section id="savings" aria-labelledby="sv-title">
+    <div class="section-title" id="sv-title">Savings</div>
+    <div class="card sv-card" id="sv" aria-live="polite"><p class="muted">Working out your savings…</p></div>
   </section>
-  <section><div class="section-title">Monthly limit per category</div><div class="list" id="rows"></div>
-    <p class="muted small" style="padding:8px 16px">Changes save automatically. You'll get an alert at 80% of a limit.</p></section>
-  <section><div class="section-title">Your categories</div>
-    <div class="list" id="custom-cats"></div>
-    <form class="card card-tight" id="cat-form" style="margin-top:12px;display:grid;gap:12px" autocomplete="off">
-      <div class="formrow">
-        <input class="field full" name="name" maxlength="30" placeholder="New category, e.g. Pets" required aria-label="Category name">
-        <input class="field full" name="budget" type="number" inputmode="numeric" min="0" placeholder="Monthly budget ₹ (optional)" aria-label="Monthly budget">
-      </div>
-      <div><div class="muted small" style="margin-bottom:6px">Icon</div><div class="pick-grid" id="icon-grid"></div></div>
-      <div><div class="muted small" style="margin-bottom:6px">Colour</div><div class="swatches" id="color-grid"></div></div>
-      <button class="btn primary">Add category</button>
-      <p class="muted small">It appears on the Add page, in charts, filters and budgets. Deleting one moves its expenses to Other.</p>
-    </form></section>
 
-  <section><div class="section-title">Savings goals</div>
+  <section aria-labelledby="goals-title"><div class="section-title" id="goals-title">Savings goals</div>
     <div class="list" id="goals"></div>
-    <form class="card card-tight" id="goal-form" style="margin-top:12px" autocomplete="off">
-      <div class="formrow">
-        <input class="field full" name="name" maxlength="60" placeholder="Goal name, e.g. New laptop" required aria-label="Goal name">
-        <input class="field" name="target" type="number" inputmode="numeric" min="1" placeholder="Target ₹" required aria-label="Target amount">
-        <input class="field" name="deadline" type="date" aria-label="Target date (optional)">
-        <button class="btn primary full">Add goal</button>
-      </div>
-      <p class="muted small" style="margin-top:8px">Tip: on the Add page you can also type “save 10000 by March”.</p>
-    </form></section>
+    <details class="add-more" id="goal-add">
+      <summary class="btn">{{ i('plus') }}Add a goal</summary>
+      <form class="card card-tight" id="goal-form" autocomplete="off">
+        <div class="formrow">
+          <input class="field full" name="name" maxlength="60" placeholder="Goal name, e.g. New laptop" required aria-label="Goal name">
+          <input class="field" name="target" type="number" inputmode="numeric" min="1" placeholder="Target ₹" required aria-label="Target amount">
+          <input class="field" name="deadline" type="date" aria-label="Target date (optional)">
+          <button class="btn primary full">Add goal</button>
+        </div>
+        <p class="muted small" style="margin-top:8px">Tip: on the Add page you can also type “save 10000 by March”.</p>
+      </form>
+    </details></section>
 
-  <section><div class="section-title">Recurring bills</div>
+  <section aria-labelledby="limits-title"><div class="section-title" id="limits-title">Monthly limit per category <span id="total"></span></div>
+    <details class="card sg-card" id="suggest-card">
+      <summary><span class="sg-ic">{{ i('sparkles') }}</span><span class="sg-t"><b>Suggest my limits</b><span class="muted small">From your income and your last 2–3 months, with a reason for each.</span></span>{{ i('chevron-down') }}</summary>
+      <div class="formrow" style="margin-top:14px;align-items:center">
+        <input class="field" id="income" type="number" inputmode="numeric" min="0" step="1000" placeholder="Monthly take-home income ₹" aria-label="Monthly take-home income">
+        <button class="btn primary" id="suggest">{{ i('sparkles') }} Suggest my budget</button>
+      </div>
+      <span class="pill" id="sg-engine" hidden></span>
+      <div id="sg-out" hidden style="margin-top:16px">
+        <p id="sg-summary"></p>
+        <div class="table-wrap" style="margin:12px -20px 0">
+          <table class="review sugg"><thead><tr><th scope="col">Category</th><th scope="col" class="num">Avg/mo</th><th scope="col" class="num">Suggested</th><th scope="col">Why</th></tr></thead><tbody id="sg-rows"></tbody></table>
+        </div>
+        <div class="import-actions"><button class="btn primary" id="sg-apply">Use these limits</button><button class="btn" id="sg-close">Not now</button></div>
+      </div>
+    </details>
+    <div class="list" id="rows" style="margin-top:12px"></div>
+    <p class="muted small" style="padding:8px 16px">Changes save automatically. You'll get an alert at 80% of a limit.</p></section>
+
+  <section aria-labelledby="rec-title"><div class="section-title" id="rec-title">Recurring bills</div>
     <div class="list" id="recurring"></div>
-    <form class="card card-tight" id="rec-form" style="margin-top:12px" autocomplete="off">
-      <div class="formrow">
-        <input class="field full" name="description" maxlength="60" placeholder="Name, e.g. Rent or Netflix" required aria-label="Bill name">
-        <input class="field" name="amount" type="number" inputmode="decimal" min="1" placeholder="Amount ₹" required aria-label="Amount">
-        <input class="field" name="day" type="number" inputmode="numeric" min="1" max="31" placeholder="Day of month" required aria-label="Day of month">
-        <select class="field full" name="category" aria-label="Category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select>
-        <button class="btn primary full">Add recurring bill</button>
-      </div>
-      <p class="muted small" style="margin-top:8px">Posted automatically once a month. If the day has passed this month it starts next month.</p>
-    </form></section>
+    <details class="add-more" id="rec-add">
+      <summary class="btn">{{ i('plus') }}Add a recurring bill</summary>
+      <form class="card card-tight" id="rec-form" autocomplete="off">
+        <div class="formrow">
+          <input class="field full" name="description" maxlength="60" placeholder="Name, e.g. Rent or Netflix" required aria-label="Bill name">
+          <input class="field" name="amount" type="number" inputmode="decimal" min="1" placeholder="Amount ₹" required aria-label="Amount">
+          <input class="field" name="day" type="number" inputmode="numeric" min="1" max="31" placeholder="Day of month" required aria-label="Day of month">
+          <select class="field full" name="category" aria-label="Category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select>
+          <button class="btn primary full">Add recurring bill</button>
+        </div>
+        <p class="muted small" style="margin-top:8px">Posted automatically once a month. If the day has passed this month it starts next month.</p>
+      </form>
+    </details></section>
 
-  <section><div class="section-title">Account</div><div class="list">
+  <section aria-labelledby="cats-title"><div class="section-title" id="cats-title">Your own categories</div>
+    <div class="list" id="custom-cats"></div>
+    <details class="add-more" id="cat-add">
+      <summary class="btn">{{ i('plus') }}New category</summary>
+      <form class="card card-tight" id="cat-form" style="display:grid;gap:12px" autocomplete="off">
+        <div class="formrow">
+          <input class="field full" name="name" maxlength="30" placeholder="New category, e.g. Pets" required aria-label="Category name">
+          <input class="field full" name="budget" type="number" inputmode="numeric" min="0" placeholder="Monthly budget ₹ (optional)" aria-label="Monthly budget">
+        </div>
+        <div><div class="muted small" style="margin-bottom:6px">Icon</div><div class="pick-grid" id="icon-grid"></div></div>
+        <div><div class="muted small" style="margin-bottom:6px">Colour in charts</div><div class="swatches" id="color-grid"></div></div>
+        <button class="btn primary">Add category</button>
+        <p class="muted small">It appears on the Add page, in charts, filters and budgets. Deleting one moves its expenses to Other.</p>
+      </form>
+    </details></section>
+
+  <section><div class="list">
     <a class="li" href="/account" style="color:inherit"><span class="txt"><span class="t">Account settings</span><span class="s">Profile, password, export, sign out</span></span><span class="muted">›</span></a></div></section>
 </div>
 {% endblock %}

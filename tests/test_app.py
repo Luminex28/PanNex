@@ -16,6 +16,7 @@ os.environ.pop("SMTP_HOST", None)
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import ai  # noqa: E402
+import analytics  # noqa: E402
 import app as app_module  # noqa: E402
 import db  # noqa: E402
 
@@ -593,7 +594,7 @@ class CustomCategoryTests(unittest.TestCase):
     def setUp(self):
         self.c = new_client()
 
-    def add(self, name="Pets", icon="paw", color="#059669", budget=1500, client=None):
+    def add(self, name="Pets", icon="paw", color=db.COLORS[0], budget=1500, client=None):
         return (client or self.c).post("/api/categories", json={"name": name, "icon": icon, "color": color, "budget": budget})
 
     def test_create_use_and_delete(self):
@@ -649,16 +650,16 @@ class CustomCategoryTests(unittest.TestCase):
 
     def test_edit_icon_and_colour(self):
         self.add()
-        self.assertEqual(self.c.put("/api/categories/Pets", json={"icon": "home", "color": "#166534"}).status_code, 200)
+        self.assertEqual(self.c.put("/api/categories/Pets", json={"icon": "home", "color": db.COLORS[1]}).status_code, 200)
         self.assertEqual(self.c.get("/api/categories").get_json()["custom"][0]["icon"], "home")
-        self.assertEqual(self.c.put("/api/categories/Pets", json={"icon": "x", "color": "#166534"}).status_code, 400)
+        self.assertEqual(self.c.put("/api/categories/Pets", json={"icon": "x", "color": db.COLORS[1]}).status_code, 400)
 
     def test_old_emoji_categories_show_as_line_icons(self):
         self.add()
         with db.conn() as c:  # a category saved before the switch to line icons
             c.execute("UPDATE categories SET icon=?, color=? WHERE name=?", ("🐶", "#ff9500", "Pets"))
         cat = self.c.get("/api/categories").get_json()["custom"][0]
-        self.assertEqual((cat["icon"], cat["color"]), ("paw", "#059669"))
+        self.assertEqual((cat["icon"], cat["color"]), ("paw", db.COLORS[0]))
 
     def test_pages_receive_custom_category_meta(self):
         self.add(name="Pets")
@@ -1037,6 +1038,115 @@ class SplitBillTests(unittest.TestCase):
         html = self.c.get("/split").get_data(as_text=True)
         self.assertIn("Split bills", html)
         self.assertIn('href="/split"', self.c.get("/add").get_data(as_text=True))
+
+
+class SavingsTests(unittest.TestCase):
+    def setUp(self):
+        self.c = new_client()
+
+    def test_savings_are_income_minus_spending(self):
+        v = self.c.get("/api/savings").get_json()
+        self.assertEqual(v["income"], db.DEMO_INCOME)
+        self.assertTrue(v["history"], "the demo has at least one full month")
+        for h in v["history"]:
+            self.assertEqual(h["saved"], v["income"] - h["spent"])
+        self.assertEqual(v["so_far"], v["income"] - v["spent"])
+        self.assertEqual(v["this_month"], v["income"] - v["expected_spend"])
+        self.assertGreaterEqual(v["expected_spend"], v["spent"])
+        self.assertEqual(v["target"], round(v["income"] * .2))
+        self.assertEqual(v["total"], sum(h["saved"] for h in v["history"]))
+        self.assertEqual(v["goals_saved"], round(sum(g["saved"] for g in self.c.get("/api/goals").get_json())))
+
+    def test_first_days_use_a_usual_month_not_the_pace(self):
+        first = db.today().replace(day=1)
+        with mock.patch.object(db, "today", return_value=first + __import__("datetime").timedelta(days=2)):
+            v = self.c.get("/api/savings").get_json()
+            alerts = self.c.get("/api/summary").get_json()["alerts"]
+        self.assertEqual(v["basis"], "usual")
+        self.assertFalse([a for a in alerts if a["message"].startswith("At this pace")])
+
+    def test_without_income_it_asks_for_it(self):
+        self.c.put("/api/income", json={"income": 0})
+        v = self.c.get("/api/savings").get_json()
+        self.assertIsNone(v["income"])
+        self.assertNotIn("this_month", v)
+        self.c.put("/api/income", json={"income": 50000})
+        self.assertEqual(self.c.get("/api/savings").get_json()["income"], 50000)
+
+    def test_pages(self):
+        home = self.c.get("/").get_data(as_text=True)
+        self.assertIn('href="/budgets#savings"', home)          # savings KPI
+        self.assertNotIn('id="goal-card"', home)                 # folded into the KPI
+        self.assertNotIn('class="strip"', home)                  # repeated the KPIs
+        self.assertIn('id="savings"', self.c.get("/budgets").get_data(as_text=True))
+        self.assertEqual(new_client(guest=False).get("/api/savings").status_code, 401)
+
+
+class SimplifiedUITests(unittest.TestCase):
+    def setUp(self):
+        self.c = new_client()
+
+    def test_no_percentages_in_the_first_week(self):
+        first = db.today().replace(day=1)
+        with mock.patch.object(db, "today", return_value=first + __import__("datetime").timedelta(days=1)):
+            self.assertIsNone(self.c.get("/api/summary").get_json()["change_vs_last_month_pct"])
+
+    def test_weekly_change_in_rupees_when_the_base_is_small(self):
+        w = {"txn_count": 2, "week_total": 3000, "prev_week_total": 200, "change_vs_last_week_pct": None, "diff_vs_last_week": 2800,
+             "top_category": "Shopping", "top_amount": 2500, "biggest": {"description": "Shoes", "amount": 2500, "category": "Shopping", "date": "2026-12-01"}}
+        text = ai.weekly_rules(w)
+        self.assertIn("₹2,800 more than the same days last week", text)
+        self.assertNotIn("%", text)
+
+    def test_demo_history_is_never_thin(self):
+        v = self.c.get("/api/savings").get_json()
+        self.assertGreaterEqual(len(v["history"]), 1)
+        self.assertTrue(any(f["type"] == "outlier" for f in self.c.get("/api/flags").get_json()["flags"]))
+
+    def test_old_category_colours_move_to_the_new_palette(self):
+        self.assertEqual(len(db.COLORS), 10)
+        self.assertTrue(all(db._LEGACY_COLORS[old] in db.COLORS for old in db._OLD_COLORS))
+
+    def test_plan_folds_its_forms_and_dashboard_is_lighter(self):
+        plan = self.c.get("/budgets").get_data(as_text=True)
+        for fold in ('id="goal-add"', 'id="rec-add"', 'id="cat-add"', 'id="suggest-card"'):
+            self.assertIn(fold, plan)
+        home = self.c.get("/").get_data(as_text=True)
+        self.assertNotIn('id="insight"', home)        # the weekly check-in moved to Insights
+        self.assertNotIn('href="/import"', home.split('class="head-actions"')[1].split("</div>")[0])
+
+
+class ReReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.c = new_client()
+
+    def test_indian_digit_grouping(self):
+        import money
+        self.assertEqual([money.inr(x) for x in (999, 1000, 122849, 12345678)], ["999", "1,000", "1,22,849", "1,23,45,678"])
+
+    def test_no_projection_in_the_first_week(self):
+        first = db.today().replace(day=1)
+        with mock.patch.object(db, "today", return_value=first + __import__("datetime").timedelta(days=1)):
+            self.assertTrue(self.c.get("/api/what-if?category=Shopping&pct=10").get_json()["early"])
+            text = " ".join(self.c.get("/api/insights").get_json()["insights"])
+        self.assertIn("after the first week", text)
+        self.assertNotIn("At the current pace", text)
+
+    def test_split_category_is_picked_from_the_description(self):
+        g = self.c.post("/api/split/groups", json={"name": "Flat", "people": 2}).get_json()
+        ids = [m["id"] for m in g["members"]]
+        v = self.c.post(f"/api/split/groups/{g['id']}/expenses", json={"description": "Electricity bill", "amount": 900, "category": "",
+                                                                      "paid_by": ids[0], "members": ids}).get_json()
+        self.assertEqual(v["expenses"][0]["category"], "Bills & Utilities")
+
+
+    def test_health_score_does_not_project_in_the_first_week(self):
+        first = db.today().replace(day=1)
+        with mock.patch.object(db, "today", return_value=first + __import__("datetime").timedelta(days=1)):
+            h = self.c.get("/api/health-score").get_json()
+        part = next(p for p in h["parts"] if p["name"] == "Sticking to budgets")
+        self.assertIn("after the first week", part["why"])
+        self.assertNotIn("heading over", part["why"])
 
 
 if __name__ == "__main__":

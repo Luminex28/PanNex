@@ -104,7 +104,7 @@ const isLocal = (url) => { try { return new URL(url).origin === baseURL; } catch
 function createWindow() {
   win = new BrowserWindow({
     width: 1240, height: 840, minWidth: 380, minHeight: 560, show: false, title: "FinNex",
-    backgroundColor: "#0f1320", autoHideMenuBar: true, icon: path.join(__dirname, "icon.png"),
+    backgroundColor: "#101010", autoHideMenuBar: true, icon: path.join(__dirname, "icon.png"),
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
   });
   win.once("ready-to-show", () => win.show());

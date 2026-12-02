@@ -35,7 +35,7 @@ $("#ob-income")?.addEventListener("input", (e) => {
   }, 300);
 });
 
-// FinNex Dashboard: KPI cards, spending pace chart, recent activity, pacing, unusual spending, bills, goal.
+// FinNex Dashboard: KPI cards (spent, left, savings, health), spending pace chart, recent activity, pacing, unusual spending, bills.
 const now = new Date();
 $("#today").textContent = now.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 {
@@ -128,7 +128,9 @@ async function load() {
   $("#k1-label").textContent = "Spent this month";
   $("#k1-v").textContent = inr(s.total_spent);
   if (s.budget_total) { const b = $("#k1-badge"); b.hidden = false; b.textContent = `${pct}% used`; b.className = "badge " + (pct > 100 ? "bad" : pct >= 80 ? "bad" : "good"); }
-  $("#k1-s").innerHTML = ch == null ? "No data for last month yet"
+  const early = s.is_current && s.days_elapsed < 7;
+  $("#k1-s").innerHTML = early ? `First ${s.days_elapsed === 1 ? "day" : `${s.days_elapsed} days`} of ${monthName}. Comparisons start after a week.`
+    : ch == null ? "No data for last month yet"
     : `<span class="badge ${ch > 0 ? "bad" : "good"}">${ch > 0 ? "↑" : "↓"} ${Math.abs(ch)}%</span> vs the same point last month`;
   $("#k1-bar").style.width = Math.min(pct, 100) + "%";
 
@@ -142,47 +144,27 @@ async function load() {
   $("#k2-f1").textContent = `Budget ${inr(s.budget_total)}`;
   $("#k2-f2").textContent = over ? "Over" : "On budget"; $("#k2-f2").className = over ? "neg" : "";
 
-  // KPI 3: forecast
+  // chart
   const diff = s.projected - s.budget_total;
-  $("#k3-v").textContent = inr(s.projected);
-  $("#k3-badge").textContent = diff > 0 ? "Over pace" : "Good pace"; $("#k3-badge").className = "badge " + (diff > 0 ? "bad" : "good");
-  $("#k3-s").textContent = s.budget_total ? `${inr(Math.abs(diff))} ${diff > 0 ? "over" : "under"} your ${inr(s.budget_total)} budget` : "Set budgets to compare";
-  $("#k3-f").textContent = `${inr(s.days_elapsed ? s.total_spent / s.days_elapsed : 0)}/day`;
-
-  // strip + chart
-  const cap = s.budget_total ? s.budget_total / s.days_in_month : 0;
-  const last7 = s.daily.slice(-7), avg7 = last7.length ? last7.reduce((a, d) => a + d.amount, 0) / last7.length : 0;
-  $("#st-today").textContent = inr(s.today_total);
-  $("#st-today-s").textContent = cap ? (s.today_total > cap ? `${inr(s.today_total - cap)} over the daily budget` : `${inr(cap - s.today_total)} under the daily budget`) : "";
-  $("#st-today-s").className = "s " + (cap && s.today_total > cap ? "bad" : "good");
-  $("#st-avg").textContent = `${inr(avg7)} / day`;
-  $("#st-avg-s").textContent = cap ? `Budget: ${inr(cap)} / day` : "";
-  $("#st-fc").textContent = inr(s.projected); $("#st-fc").className = "v " + (diff > 0 ? "bad" : "good");
-  $("#st-fc-s").textContent = s.budget_total ? `${inr(Math.abs(diff))} ${diff > 0 ? "over" : "under"} budget` : ""; $("#st-fc-s").className = "s " + (diff > 0 ? "bad" : "good");
   const mon = new Date(s.today + "T00:00:00"); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
   if (iso(mon).slice(0, 7) !== s.month) {  // this week started last month: fetch those days too
     try { const [y, m] = s.month.split("-").map(Number); const pm = `${m === 1 ? y - 1 : y}-${String(m === 1 ? 12 : m - 1).padStart(2, "0")}`; prevDaily = (await api(`/api/summary?month=${pm}`)).daily; } catch (_) {}
   }
   drawChart();
-  const top = s.categories.filter((c) => c.spent > 0).slice(0, 4);
-  $("#cat-pills").innerHTML = `<span>Top categories</span>` + top.map((c) => `<span class="cpill"><i style="background:${catColor(c.category)}"></i>${esc(c.category)}: <b>${inr(c.spent)}</b></span>`).join("");
+  const top = s.categories.filter((c) => c.spent > 0).slice(0, 3);
 
   // recent + filter tabs (All + the three biggest categories)
-  $("#tx-filter").innerHTML = ["All", ...top.slice(0, 3).map((c) => c.category)].map((c) =>
+  $("#tx-filter").innerHTML = ["All", ...top.map((c) => c.category)].map((c) =>
     `<button aria-pressed="${c === "All"}" data-c="${esc(c)}">${esc(c === "All" ? "All" : c.split(" ")[0])}</button>`).join("");
   drawRecent();
 
   // pacing
   $("#pace-month").textContent = `${monthName} budget`;
-  $("#pace-spent").textContent = inr(s.total_spent);
-  $("#pace-limit").textContent = inr(s.budget_total);
-  $("#pace-pct").textContent = `${pct}% used`;
-  $("#pace-days").textContent = `${daysLeft} day${daysLeft === 1 ? "" : "s"} remaining`;
-  $("#pace-left").textContent = over ? `${inr(-s.remaining)} over` : `${inr(s.remaining)} available`;
-  $("#pace-left").className = over ? "neg" : "";
-  $("#pace-max").textContent = inr(s.budget_total);
   const note = $("#pace-note"); note.hidden = false;
-  if (diff > 0) {
+  if (s.is_current && s.days_elapsed < 7) {  // a few days in, the pace says little yet
+    note.className = "note good";
+    note.innerHTML = `${ico("check-circle")}<div><b class="t">Early in the month</b>${inr(s.total_spent)} spent in ${s.days_elapsed} day${s.days_elapsed === 1 ? "" : "s"}. The month-end forecast settles after the first week.</div>`;
+  } else if (diff > 0) {
     note.className = "note bad";
     note.innerHTML = `${ico("alert")}<div><b class="t">Heading over budget</b>At this pace ${monthName} ends near <strong>${inr(s.projected)}</strong>, about ${inr(diff)} more than planned. Slowing down on wants is the quickest fix.</div>`;
   } else {
@@ -224,7 +206,7 @@ $("#unusual").addEventListener("toggle", (e) => { try { localStorage.setItem("fx
 // ---------- right column extras ----------
 async function loadExtras() {
   api("/api/health-score").then((h) => {
-    const color = h.score >= 70 ? "var(--green)" : h.score >= 50 ? "var(--blue)" : "var(--warn)";
+    const color = h.score >= 70 ? "var(--green)" : h.score >= 50 ? "var(--gold)" : "var(--warn)";
     $("#k4-ring").innerHTML = ringSvg(h.score, color);
     $("#k4-v").innerHTML = `${h.score} <small>/ 100</small>`;
     $("#k4-badge").textContent = h.grade; $("#k4-badge").className = "badge " + (h.score >= 70 ? "good" : h.score >= 50 ? "" : "bad");
@@ -232,13 +214,7 @@ async function loadExtras() {
     $("#k4-f").textContent = `Focus: ${weakest.name.toLowerCase()}`;
   }).catch(() => { $("#k4-v").textContent = "–"; $("#k4-f").textContent = "Not available right now"; });
 
-  try {
-    const w = await api("/api/weekly");
-    let hidden = false; try { hidden = sessionStorage.getItem("fx-checkin-hidden") === "1"; } catch (_) {}
-    if (w.text && !hidden) { $("#in-text").textContent = w.text; $("#in-engine").textContent = engineLabel(w.engine); $("#in-engine").className = "pill" + (w.engine === "gemini" ? " live" : ""); $("#insight").hidden = false; }
-  } catch (_) {}
 }
-$("#in-close").onclick = () => { $("#insight").hidden = true; try { sessionStorage.setItem("fx-checkin-hidden", "1"); } catch (_) {} };
 
 async function loadBills() {
   try {
@@ -256,15 +232,23 @@ async function loadBills() {
   } catch (_) { $("#bills").innerHTML = `<p class="bills-empty">Not available right now.</p>`; }
 }
 
-async function loadGoal() {
+// KPI 3: savings, worked out from income minus spending (details on the Plan page)
+async function loadSavings() {
   try {
-    const goals = await api("/api/goals");
-    const g = goals.find((x) => !x.done) || goals[0];
-    if (!g) { $("#goal-ring").innerHTML = ringSvg(0, "var(--green)", 48, 5) + "<b>0%</b>"; $("#goal-name").textContent = "No savings goal yet"; $("#goal-sub").textContent = "Add one on the Plan page"; return; }
-    $("#goal-ring").innerHTML = ringSvg(g.pct, "var(--green)", 48, 5) + `<b>${Math.round(g.pct)}%</b>`;
-    $("#goal-name").textContent = g.name;
-    $("#goal-sub").textContent = g.done ? `Reached: ${inr(g.target)}` : `${inr(g.saved)} of ${inr(g.target)}${g.monthly_needed ? ` · ${inr(g.monthly_needed)}/month` : ""}`;
-  } catch (_) { $("#goal-sub").textContent = "Not available right now"; }
+    const v = await api("/api/savings");
+    const goal = v.goals_target ? `${inr(v.goals_saved)} of ${inr(v.goals_target)}` : "None yet";
+    $("#k3-f").textContent = goal; $("#k3-f1").textContent = "In your goals";
+    if (!v.income) {
+      $("#k3-v").innerHTML = `<small>Add your income</small>`;
+      $("#k3-s").textContent = "FinNex subtracts your spending for you";
+      $("#k3-badge").hidden = true; return;
+    }
+    $("#k3-v").textContent = (v.this_month < 0 ? "−" : "~") + inr(Math.abs(v.this_month));
+    $("#k3-v").className = "kv " + (v.this_month < 0 ? "neg" : "pos");
+    const hit = v.this_month >= v.target;
+    $("#k3-badge").textContent = `${v.rate}% of income`; $("#k3-badge").className = "badge " + (hit ? "good" : "gold");
+    $("#k3-s").textContent = v.basis === "pace" ? "Expected at your current pace" : "Expected in a usual month";
+  } catch (_) { $("#k3-v").textContent = "–"; $("#k3-s").textContent = "Not available right now"; }
 }
 
-load().then((hasData) => { if (hasData) { loadPacingSplit(); loadExtras(); loadBills(); loadGoal(); } });
+load().then((hasData) => { if (hasData) { loadPacingSplit(); loadExtras(); loadBills(); loadSavings(); } });

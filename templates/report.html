@@ -62,7 +62,7 @@
   {% else %}<p class="small muted">Nothing unusual this month.</p>{% endif %}
 
   {% if health %}
-  <h2>Financial health score: {{ health.score }}/100 ({{ health.grade }})</h2>
+  <h2>Money health score: {{ health.score }}/100 ({{ health.grade }})</h2>
   <table class="rep-table">
     <tbody>{% for p in health.parts %}<tr><td style="width:28%"><b>{{ p.name }}</b></td><td class="num" style="width:10%">{{ p.points }}/{{ p.max }}</td><td class="small">{{ p.why }}</td></tr>{% endfor %}</tbody>
   </table>
