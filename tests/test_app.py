@@ -1053,7 +1053,8 @@ class SavingsTests(unittest.TestCase):
         self.assertEqual(v["so_far"], v["income"] - v["spent"])
         self.assertEqual(v["this_month"], v["income"] - v["expected_spend"])
         self.assertGreaterEqual(v["expected_spend"], v["spent"])
-        self.assertEqual(v["target"], round(v["income"] * .2))
+        cap = v["cap"]  # the plan: income minus the spending cap is what is set aside
+        self.assertEqual(v["target"], round(v["income"] - cap) if cap and cap < v["income"] else round(v["income"] * .2))
         self.assertEqual(v["total"], sum(h["saved"] for h in v["history"]))
         self.assertEqual(v["goals_saved"], round(sum(g["saved"] for g in self.c.get("/api/goals").get_json())))
 
@@ -1062,7 +1063,7 @@ class SavingsTests(unittest.TestCase):
         with mock.patch.object(db, "today", return_value=first + __import__("datetime").timedelta(days=2)):
             v = self.c.get("/api/savings").get_json()
             alerts = self.c.get("/api/summary").get_json()["alerts"]
-        self.assertEqual(v["basis"], "usual")
+        self.assertEqual(v["basis"], "plan")   # day-to-day spending is assumed to follow its limits in week one
         self.assertFalse([a for a in alerts if a["message"].startswith("At this pace")])
 
     def test_without_income_it_asks_for_it(self):
@@ -1148,6 +1149,92 @@ class ReReviewTests(unittest.TestCase):
         self.assertIn("after the first week", part["why"])
         self.assertNotIn("heading over", part["why"])
 
+
+
+class PlanFeedbackTests(unittest.TestCase):
+    """Friends' testing, 2 Dec: rent on the 1st, fixed costs, need/want for own categories, cap, savings shares."""
+    def setUp(self):
+        self.c = new_client()
+
+    def _rent_on_the_first(self):
+        t = db.today()
+        with db.conn() as k:
+            uid = newest_user_id()
+            k.execute("INSERT INTO recurring(user_id,description,amount,category,day,active,last_applied) VALUES (?,?,?,?,1,1,?)",
+                      (uid, "Rent", 40000, "Bills & Utilities", t.strftime("%Y-%m")))
+            k.execute("INSERT INTO expenses(user_id,date,amount,category,description,source,created_at) VALUES (?,?,?,?,?,?,?)",
+                      (uid, t.replace(day=1).isoformat(), 40000, "Bills & Utilities", "Rent", "recurring", "x"))
+
+    def test_rent_counts_once_not_times_the_days(self):
+        self._rent_on_the_first()
+        first = db.today().replace(day=1)
+        with mock.patch.object(db, "today", return_value=first + __import__("datetime").timedelta(days=1)):
+            s = self.c.get("/api/summary").get_json()
+        self.assertGreaterEqual(s["fixed_spent"], 40000)
+        # without the fix 40,000 on day 1 of 2 would project to about 6 lakh
+        self.assertLess(s["projected"], s["fixed_expected"] + max(s["variable_budget"], s["variable_spent"] * 16) + 1)
+        self.assertLess(s["projected"], 40000 * 3)
+
+    def test_fixed_category_counts_its_limit_once(self):
+        self.c.put("/api/budgets", json={"Health": 2000})
+        self.c.put("/api/plan", json={"fixed": ["Health"]})
+        s = self.c.get("/api/summary").get_json()
+        self.assertIn("Health", self.c.get("/api/plan").get_json()["fixed"])
+        self.assertGreaterEqual(s["fixed_expected"], 2000)
+
+    def test_custom_category_can_be_a_need(self):
+        r = self.c.post("/api/categories", json={"name": "Pet food", "icon": db.ICONS[0], "color": db.COLORS[0], "kind": "need"})
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(self.c.get("/api/plan").get_json()["kinds"]["Pet food"], "need")
+        self.c.post("/api/expenses", json={"amount": 500, "category": "Pet food", "description": "kibble"})
+        nw = self.c.get("/api/flags").get_json()["needs_wants"]
+        self.assertEqual(next(c for c in nw["categories"] if c["category"] == "Pet food")["kind"], "need")
+        self.c.put("/api/plan", json={"kinds": {"Pet food": "want"}})
+        self.assertEqual(self.c.get("/api/plan").get_json()["kinds"]["Pet food"], "want")
+        self.assertEqual(self.c.put("/api/plan", json={"kinds": {"Nope": "need"}}).status_code, 400)
+
+    def test_cap_sets_planned_savings_and_shares(self):
+        self.c.put("/api/income", json={"income": 30000})
+        self.c.put("/api/plan", json={"cap": 24000})
+        al = self.c.get("/api/savings").get_json()["allocation"]
+        self.assertEqual(al["planned"], 6000)
+        self.assertEqual(sum(g["amount"] for g in al["goals"]) + al["unassigned"], 6000)
+        gid = self.c.get("/api/goals").get_json()[0]["id"]
+        self.c.put("/api/plan", json={"alloc": {str(gid): 1500}})
+        row = next(g for g in self.c.get("/api/savings").get_json()["allocation"]["goals"] if g["goal_id"] == gid)
+        self.assertEqual((row["amount"], row["set_by"]), (1500, "you"))
+        before = next(g for g in self.c.get("/api/goals").get_json() if g["id"] == gid)["saved"]
+        self.assertEqual(self.c.post("/api/savings/move").status_code, 200)
+        after = next(g for g in self.c.get("/api/goals").get_json() if g["id"] == gid)["saved"]
+        self.assertEqual(after - before, 1500)
+        self.assertEqual(self.c.post("/api/savings/move").status_code, 409)   # once a month
+
+    def test_plan_shows_the_limits_as_the_cap_until_one_is_set(self):
+        p = self.c.get("/api/plan").get_json()
+        self.assertEqual(p["cap"], p["limits_total"])
+        self.assertFalse(p["cap_set"])
+
+    def test_dashboard_kpis(self):
+        home = self.c.get("/").get_data(as_text=True)
+        self.assertIn(">Balance<", home)
+        self.assertIn(">Expenses<", home)
+        self.assertNotIn("k4-", home)                     # money health moved to Insights
+        self.assertIn('id="health-card"', self.c.get("/insights").get_data(as_text=True))
+        js = open(os.path.join(os.path.dirname(app_module.__file__), "static", "home.js")).read()
+        self.assertIn('a.level === "over"', js)          # no 80% warnings on the dashboard
+
+    def test_plan_page_has_monthly_money(self):
+        html = self.c.get("/budgets").get_data(as_text=True)
+        for needle in ('id="m-income"', 'id="m-cap"', 'id="alloc"', 'name="kind"'):
+            self.assertIn(needle, html)
+
+    def test_fast_model_with_a_backup(self):
+        self.assertIn("lite", ai.GEMINI_MODEL)
+        self.assertTrue(ai.GEMINI_BACKUP)
+
+    def test_assistant_answers_goal_questions_without_ai(self):
+        a = self.c.post("/api/chat", json={"question": "What is my savings goal", "mode": "budget"}).get_json()["answer"]
+        self.assertIn("Emergency fund", a)
 
 if __name__ == "__main__":
     unittest.main()

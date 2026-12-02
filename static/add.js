@@ -70,7 +70,8 @@ catForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     const r = await api("/api/categories", { method: "POST", body: JSON.stringify({
-      name: catForm.name.value, budget: Number(catForm.budget.value) || 0, icon: pickIcon, color: pickColor }) });
+      name: catForm.name.value, budget: Number(catForm.budget.value) || 0, icon: pickIcon, color: pickColor,
+      kind: catForm.kind.value, fixed: catForm.fixed.checked }) });
     window.CATEGORIES.push(r.name);
     window.CATEGORY_META[r.name] = CAT[r.name] = [r.icon, r.color];
     catSheet.close(); drawCats();

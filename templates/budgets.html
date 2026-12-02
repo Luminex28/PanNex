@@ -6,9 +6,26 @@
   <div class="titles"><h1 class="large-title">Plan</h1><p class="subtitle">Your savings, goals, budgets and bills.</p></div>
 </header>
 <div class="stack">
+  <section id="money" aria-labelledby="money-title">
+    <div class="section-title" id="money-title">Monthly money</div>
+    <div class="card money-card">
+      <div class="money-grid">
+        <label class="money-f"><span class="k">Monthly income</span><span class="money-in"><span aria-hidden="true">₹</span><input id="m-income" type="text" inputmode="numeric" placeholder="Take-home pay" autocomplete="off"></span><small>What reaches your account each month</small></label>
+        <label class="money-f"><span class="k">Spending cap</span><span class="money-in"><span aria-hidden="true">₹</span><input id="m-cap" type="text" inputmode="numeric" placeholder="Most you'll spend" autocomplete="off"></span><small>All category limits add up to this</small></label>
+        <div class="money-f money-save"><span class="k">Left to save</span><b id="m-save">–</b><small id="m-save-s">Income minus the cap</small></div>
+      </div>
+      <div class="money-fit" id="m-fit" hidden></div>
+    </div>
+  </section>
+
   <section id="savings" aria-labelledby="sv-title">
     <div class="section-title" id="sv-title">Savings</div>
     <div class="card sv-card" id="sv" aria-live="polite"><p class="muted">Working out your savings…</p></div>
+  </section>
+
+  <section id="alloc-sec" aria-labelledby="al-title">
+    <div class="section-title" id="al-title">Where your savings go</div>
+    <div class="card" id="alloc"><p class="muted">Working it out…</p></div>
   </section>
 
   <section aria-labelledby="goals-title"><div class="section-title" id="goals-title">Savings goals</div>
@@ -30,7 +47,6 @@
     <details class="card sg-card" id="suggest-card">
       <summary><span class="sg-ic">{{ i('sparkles') }}</span><span class="sg-t"><b>Suggest my limits</b><span class="muted small">From your income and your last 2–3 months, with a reason for each.</span></span>{{ i('chevron-down') }}</summary>
       <div class="formrow" style="margin-top:14px;align-items:center">
-        <input class="field" id="income" type="number" inputmode="numeric" min="0" step="1000" placeholder="Monthly take-home income ₹" aria-label="Monthly take-home income">
         <button class="btn primary" id="suggest">{{ i('sparkles') }} Suggest my budget</button>
       </div>
       <span class="pill" id="sg-engine" hidden></span>
@@ -43,7 +59,7 @@
       </div>
     </details>
     <div class="list" id="rows" style="margin-top:12px"></div>
-    <p class="muted small" style="padding:8px 16px">Changes save automatically. You'll get an alert at 80% of a limit.</p></section>
+    <p class="muted small" style="padding:8px 16px">Changes save automatically. Tap <b>Need</b>/<b>Want</b> to switch how a category counts. Mark rent, bills and other set amounts as <b>Fixed</b>: they count once at their limit and are never projected from your daily pace.</p></section>
 
   <section aria-labelledby="rec-title"><div class="section-title" id="rec-title">Recurring bills</div>
     <div class="list" id="recurring"></div>
@@ -70,6 +86,10 @@
           <input class="field full" name="name" maxlength="30" placeholder="New category, e.g. Pets" required aria-label="Category name">
           <input class="field full" name="budget" type="number" inputmode="numeric" min="0" placeholder="Monthly budget ₹ (optional)" aria-label="Monthly budget">
         </div>
+        <div><div class="muted small" style="margin-bottom:6px">Counts as</div>
+          <div class="segmented kind-pick" role="radiogroup" aria-label="Need or want">
+            <label><input type="radio" name="kind" value="need"> Need</label><label><input type="radio" name="kind" value="want" checked> Want</label></div>
+          <label class="check-row"><input type="checkbox" name="fixed"> Fixed amount every month (rent, a bill)</label></div>
         <div><div class="muted small" style="margin-bottom:6px">Icon</div><div class="pick-grid" id="icon-grid"></div></div>
         <div><div class="muted small" style="margin-bottom:6px">Colour in charts</div><div class="swatches" id="color-grid"></div></div>
         <button class="btn primary">Add category</button>

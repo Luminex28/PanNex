@@ -30,17 +30,17 @@
 
 <div id="dash">
   <section class="kpis" aria-label="This month">
-    <div class="card kpi">
-      <div class="kh">{{ i('arrow-up-right') }}<span id="k1-label">Spent this month</span><span class="badge" id="k1-badge" hidden></span></div>
-      <div class="kv neg" id="k1-v">…</div>
+    <a class="card kpi" href="/budgets#money">
+      <div class="kh">{{ i('wallet') }}<span>Balance</span><span class="badge" id="k1-badge"></span></div>
+      <div class="kv" id="k1-v">…</div>
       <div class="ks" id="k1-s"></div>
-      <div class="kbar" aria-hidden="true"><i id="k1-bar" style="width:0"></i></div>
-    </div>
+      <div class="kf"><span id="k1-f1"></span><b id="k1-f2"></b></div>
+    </a>
     <div class="card kpi">
-      <div class="kh">{{ i('wallet') }}<span id="k2-label">Left to spend</span><span class="badge" id="k2-badge"></span></div>
-      <div class="kv" id="k2-v">…</div>
+      <div class="kh">{{ i('arrow-up-right') }}<span>Expenses</span><span class="badge" id="k2-badge" hidden></span></div>
+      <div class="kv neg" id="k2-v">…</div>
       <div class="ks" id="k2-s"></div>
-      <div class="kf"><span id="k2-f1"></span><b id="k2-f2"></b></div>
+      <div class="kbar" aria-hidden="true"><i id="k2-bar" style="width:0"></i></div>
     </div>
     <a class="card kpi" href="/budgets#savings">
       <div class="kh">{{ i('piggy') }}<span>Savings</span><span class="badge" id="k3-badge"></span></div>
@@ -48,24 +48,16 @@
       <div class="ks" id="k3-s"></div>
       <div class="kf"><span id="k3-f1">Goals</span><b id="k3-f"></b></div>
     </a>
-    <a class="card kpi" href="/insights#nw-row">
-      <div class="kh" title="A score out of 100 for your saving, budgets, needs vs wants, unusual spending and emergency fund">{{ i('heart-pulse') }}<span>Money health</span><span class="badge" id="k4-badge"></span></div>
-      <div style="display:flex;align-items:center;gap:12px">
-        <div class="ring-mini" id="k4-ring"></div>
-        <div class="kv" id="k4-v">…</div>
-      </div>
-      <div class="kf"><span id="k4-f" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Working it out…</span></div>
-    </a>
   </section>
 
   <div class="dash-grid">
     <div class="dash-col">
       <section class="card c-chart" aria-label="Spending pace">
         <div class="card-h">
-          <div><h2>Spending pace</h2><p>Daily spending against your daily budget</p></div>
+          <div><h2>Spending pace</h2><p>Day-to-day spending against your daily budget</p></div>
           <div class="segmented" id="range" role="group" aria-label="Chart range"><button aria-pressed="true" data-r="week">This week</button><button aria-pressed="false" data-r="month">This month</button></div>
         </div>
-        <div class="chart-key"><span><i class="ck-t"></i>Today</span><span><i class="ck-h"></i>Over the daily budget</span><span><i class="ck-c"></i>Daily budget</span></div>
+        <div class="chart-key"><span><i class="ck-t"></i>Today</span><span><i class="ck-h"></i>Over the daily budget</span><span><i class="ck-c"></i>Daily budget</span><span class="ck-note" id="chart-note" hidden></span></div>
         <div class="bars2" id="chart" role="img" aria-label="Daily spending chart"></div>
         <div class="xlab" id="chart-x"></div>
       </section>

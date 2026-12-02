@@ -21,7 +21,10 @@ import db
 from money import inr as _inr
 
 log = logging.getLogger("ai")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+# Flash-Lite answers in about 2 s; full Flash took about 30 s for a one-word reply (Dec 2026), which is longer
+# than any page should wait. If the first model is busy, gone or slow, the backup is tried once.
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_BACKUP = os.getenv("GEMINI_BACKUP_MODEL", "gemini-3.1-flash-lite")
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 SYSTEM_PROMPT = (
@@ -212,14 +215,25 @@ def _gemini(prompt, system=SYSTEM_PROMPT, json_mode=False, timeout=8, parts=None
     }
     if json_mode:
         body["generationConfig"]["responseMimeType"] = "application/json"
+    timeout = max(timeout, 12)
+    models = [GEMINI_MODEL] + ([GEMINI_BACKUP] if GEMINI_BACKUP and GEMINI_BACKUP != GEMINI_MODEL else [])
     try:
-        for attempt in (0, 1):
-            r = requests.post(GEMINI_URL.format(model=GEMINI_MODEL), json=body, timeout=timeout,
-                              headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+        r = None
+        for i, model in enumerate(models):
+            last = i == len(models) - 1
+            try:
+                r = requests.post(GEMINI_URL.format(model=model), json=body, timeout=timeout,
+                                  headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+            except requests.Timeout:
+                if last:
+                    raise
+                log.warning("Gemini %s timed out, trying %s", model, models[i + 1])
+                continue
             if r.status_code == 429:  # quota used up: stop calling for a while so the app stays fast
                 _blocked_until = time.monotonic() + min(_retry_seconds(r), 3600)
-            elif attempt == 0 and r.status_code == 503:  # busy: one quick retry before falling back
-                time.sleep(1.0)
+                break
+            if r.status_code in (404, 500, 503) and not last:  # retired, broken or busy: try the backup model
+                log.warning("Gemini %s returned %s, trying %s", model, r.status_code, models[i + 1])
                 continue
             break
         r.raise_for_status()
@@ -497,7 +511,9 @@ def _compact(s):
         s = {**s, "projected": None, "remaining": s["remaining"]}
     return {k: s[k] for k in ("month", "days_elapsed", "days_in_month", "total_spent", "budget_total",
                               "remaining", "projected", "prev_month_total", "change_vs_last_month_pct",
-                              "week_total", "today_total")} | {"categories": s["categories"]}
+                              "week_total", "today_total", "cap", "fixed_spent", "fixed_due", "variable_spent")} | {
+        "categories": s["categories"],
+        "note": "fixed_* are rent, bills and other fixed costs: counted once a month, never projected from the daily pace"}
 
 
 _insight_cache = {}
@@ -554,7 +570,7 @@ def insights_rules(s):
         extra = c["spent"] - c["budget"]
         tips.append(f"{c['category']} is ₹{_inr(extra)} over budget. Setting a weekly cap of about "
                     f"₹{_inr(round(c['budget'] / 4))} can help you stay within ₹{_inr(c['budget'])}.")
-    flex = [c for c in cats if c["category"] in ("Food & Dining", "Shopping", "Entertainment")]
+    flex = [c for c in cats if analytics.need_or_want(c["category"]) == "want"]
     if flex:
         f = max(flex, key=lambda c: c["spent"])
         tips.append(f"Trimming {f['category']} by 10% would save about ₹{_inr(round(f['spent'] * 0.1))} this month.")
@@ -603,6 +619,20 @@ def answer_rules(q):
         return DECLINE
     period = ("today" if "today" in low else "week" if "week" in low else
               "last_month" if "last month" in low else "month")
+    if "goal" in low:
+        goals = db.list_goals()
+        if not goals:
+            return "You have no savings goals yet. Add one on the Plan page, or type “save 10000 by March” on the Add page."
+        parts = [f"{g['name']}: ₹{_inr(round(g['saved']))} of ₹{_inr(round(g['target']))}"
+                 + (f" by {date.fromisoformat(g['deadline']).strftime('%-d %b %Y')}" if g.get("deadline") else "") for g in goals]
+        return ("Your savings goal" + ("s are " if len(goals) > 1 else " is ") + "; ".join(parts) + ".")
+    if any(w in low for w in ("my savings", "saved", "savings this month", "how much will i save", "how much am i saving")):
+        income = db.get_income()
+        if not income:
+            return "Add your monthly income on the Plan page and I can work out your savings."
+        v = analytics.savings(income)
+        return (f"At month end you should have about ₹{_inr(abs(v['this_month']))} {'left over' if v['this_month'] >= 0 else 'more spent than earned'} "
+                f"({v['rate']}% of your ₹{_inr(round(income))} income). Your plan sets aside ₹{_inr(v['allocation']['planned'])} a month.")
     if any(w in low for w in ("left", "remaining", "remain")):
         if cat:
             c = next(x for x in s["categories"] if x["category"] == cat)
@@ -642,7 +672,14 @@ def _budget_chat(question: str):
         return calc, "rules"
     s = analytics.summary()
     recent = db.list_expenses(analytics.month_key(db.today()), limit=25)
+    income = db.get_income()
+    sv = analytics.savings(income)
     ctx = {"summary": _compact(s),
+           "monthly_income": income, "spending_cap": s["cap"] or None,
+           "savings": {k: sv.get(k) for k in ("this_month", "rate", "target", "last_month", "average")} if income else None,
+           "savings_goals": [{"name": g["name"], "target": round(g["target"]), "saved": round(g["saved"]),
+                              "deadline": g.get("deadline")} for g in db.list_goals()],
+           "savings_shares_per_month": sv["allocation"],
            "recent_expenses": [{k: r[k] for k in ("date", "amount", "category", "description")} for r in recent]}
     out = _gemini(
         "User spending data (₹):\n" + json.dumps(ctx) + f'\n\nUser question: "{question}"\n'

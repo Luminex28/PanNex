@@ -689,8 +689,12 @@ def api_add_category():
         return err("Budget must be a number.")
     if not math.isfinite(budget) or not 0 <= budget <= 10_000_000:
         return err("Budget must be between 0 and 1,00,00,000.")
+    kind = d.get("kind") if d.get("kind") in ("need", "want") else analytics.need_or_want(name, "", {})
     db.add_category(name, icon, color, budget)
-    return jsonify({"name": name, "icon": icon, "color": color, "budget": budget}), 201
+    st = db.get_settings()
+    db.update_settings(kinds={**st["kinds"], name: kind},
+                       fixed=sorted(set(st["fixed"]) | {name}) if d.get("fixed") else st["fixed"])
+    return jsonify({"name": name, "icon": icon, "color": color, "budget": budget, "kind": kind, "fixed": bool(d.get("fixed"))}), 201
 
 
 @app.put("/api/categories/<path:name>")
@@ -1019,6 +1023,81 @@ def api_set_income():
     return jsonify({"income": db.get_income()})
 
 
+# ---------------- plan: income, spending cap, need/want, fixed costs, savings shares ----------------
+def _plan_view():
+    st, cats, budgets = db.get_settings(), db.user_categories(), db.get_budgets()
+    kinds = {c: analytics.need_or_want(c, "", st["kinds"]) for c in cats}
+    limits = round(sum(budgets.get(c, 0) for c in cats))
+    # with no cap chosen yet, the limits themselves are the cap (as everywhere else in the app)
+    return {"income": db.get_income(), "cap": st["cap"] or limits or None, "cap_set": bool(st["cap"]), "limits_total": limits,
+            "kinds": kinds, "fixed": [c for c in st["fixed"] if c in cats],
+            "alloc": st["alloc"], "categories": cats}
+
+
+@app.get("/api/plan")
+def api_plan():
+    return jsonify(_plan_view())
+
+
+@app.put("/api/plan")
+def api_set_plan():
+    d = request.get_json(silent=True) or {}
+    cats, changes = db.user_categories(), {}
+    st = db.get_settings()
+    if "cap" in d:
+        try:
+            cap = float(d["cap"] or 0)
+        except (TypeError, ValueError):
+            return err("Spending cap must be a number.")
+        if not math.isfinite(cap) or not 0 <= cap <= 100_000_000:
+            return err("Spending cap must be between 0 and 10,00,00,000.")
+        changes["cap"] = cap or None
+    if "kinds" in d:
+        k = d["kinds"]
+        if not isinstance(k, dict) or any(c not in cats or v not in ("need", "want") for c, v in k.items()):
+            return err("Each category must be a need or a want.")
+        changes["kinds"] = {**st["kinds"], **k}
+    if "fixed" in d:
+        f = d["fixed"]
+        if not isinstance(f, list) or any(c not in cats for c in f):
+            return err("Unknown category in fixed costs.")
+        changes["fixed"] = sorted(set(f))
+    if "alloc" in d:
+        a, ids = d["alloc"], {str(g["id"]) for g in db.list_goals()}
+        if not isinstance(a, dict):
+            return err("Savings shares must be a list of goals and amounts.")
+        clean = {}
+        for gid, v in a.items():
+            if v is None:
+                continue  # back to automatic
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                return err("Each share must be a number.")
+            if str(gid) not in ids or not math.isfinite(v) or not 0 <= v <= 100_000_000:
+                return err("Invalid savings share.")
+            clean[str(gid)] = v
+        changes["alloc"] = {**{k: v for k, v in st["alloc"].items() if k in ids and k not in a}, **clean}
+    db.update_settings(**changes)
+    return jsonify(_plan_view())
+
+
+@app.post("/api/savings/move")
+def api_savings_move():
+    """Put this month's planned savings into the goals, as shared on the Plan page. Once a month."""
+    v = analytics.savings(db.get_income())
+    al = v["allocation"]
+    if al["moved_this_month"]:
+        return err("This month's savings are already in your goals.", 409)
+    moved = [g for g in al["goals"] if g["amount"] > 0]
+    if not moved:
+        return err("Nothing to move: set a spending cap below your income, and add a goal.")
+    for g in moved:
+        db.contribute_goal(g["goal_id"], g["amount"])
+    db.update_settings(alloc_done=al["month"])
+    return jsonify({"moved": moved, "total": sum(g["amount"] for g in moved)})
+
+
 @app.post("/api/budget/split")
 def api_budget_split():
     """Onboarding: divide a monthly income into category budgets (50/30/20). {"income": n, "save": bool}."""
@@ -1033,6 +1112,7 @@ def api_budget_split():
     if d.get("save"):
         db.set_income(income)
         db.set_budgets({r["category"]: r["limit"] for r in split["categories"]})
+        db.update_settings(cap=split["needs"] + split["wants"])  # the limits add up to the cap; the rest is savings
     return jsonify({**split, "saved": bool(d.get("save"))})
 
 

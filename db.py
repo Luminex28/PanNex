@@ -4,6 +4,7 @@ Every row belongs to a user. The current user is held in a context variable that
 per request (db.set_user), so query helpers stay free of user-id plumbing and cannot forget the filter.
 Dummy data only.
 """
+import json
 import contextvars
 import os
 import random
@@ -331,12 +332,15 @@ def init_db():
         if IS_PG:
             c.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS monthly_income DOUBLE PRECISION")
             c.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT")
+            c.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS settings TEXT")
         else:
             have = [r["name"] for r in c.execute("PRAGMA table_info(users)").fetchall()]
             if "monthly_income" not in have:
                 c.execute("ALTER TABLE users ADD COLUMN monthly_income DOUBLE PRECISION")
             if "name" not in have:
                 c.execute("ALTER TABLE users ADD COLUMN name TEXT")
+            if "settings" not in have:
+                c.execute("ALTER TABLE users ADD COLUMN settings TEXT")
 
 
 # ---------------- users ----------------
@@ -575,6 +579,38 @@ def set_income(amount):
         c.execute("UPDATE users SET monthly_income=? WHERE id=?", (float(amount) if amount else None, uid()))
 
 
+# ---------------- plan settings ----------------
+# One JSON blob per user for the Plan page's choices:
+#   cap    monthly spending cap (₹): what the category limits should add up to; income - cap is planned savings
+#   kinds  {category: "need" | "want"}: overrides the built-in need/want split (and covers custom categories)
+#   fixed  [category]: fixed monthly costs (rent, bills); counted once at their amount, never projected from pace
+#   alloc  {goal_id: ₹ a month}: how the planned savings are shared between goals
+#   alloc_done  "YYYY-MM" of the last month whose savings were moved into goals
+SETTINGS_DEFAULT = {"cap": None, "kinds": {}, "fixed": [], "alloc": {}, "alloc_done": None}
+
+
+def get_settings():
+    if _user.get() is None:
+        return json.loads(json.dumps(SETTINGS_DEFAULT))
+    with conn() as c:
+        r = c.execute("SELECT settings FROM users WHERE id=?", (uid(),)).fetchone()
+    try:
+        data = json.loads(r["settings"]) if r and r["settings"] else {}
+    except (TypeError, ValueError):
+        data = {}
+    out = json.loads(json.dumps(SETTINGS_DEFAULT))
+    out.update({k: v for k, v in data.items() if k in SETTINGS_DEFAULT})
+    return out
+
+
+def update_settings(**changes):
+    cur = get_settings()
+    cur.update({k: v for k, v in changes.items() if k in SETTINGS_DEFAULT})
+    with conn() as c:
+        c.execute("UPDATE users SET settings=? WHERE id=?", (json.dumps(cur), uid()))
+    return cur
+
+
 def delete_expense(expense_id):
     with conn() as c:
         return c.execute("DELETE FROM expenses WHERE id=? AND user_id=?", (expense_id, uid())).rowcount
@@ -736,7 +772,11 @@ def delete_category(name):
             c.execute("UPDATE expenses SET category='Other' WHERE user_id=? AND category=?", (uid(), name))
             c.execute("UPDATE recurring SET category='Other' WHERE user_id=? AND category=?", (uid(), name))
             c.execute("DELETE FROM budgets WHERE user_id=? AND category=?", (uid(), name))
-        return n
+    if n:  # forget its need/want and fixed choices too
+        st = get_settings()
+        st["kinds"].pop(name, None)
+        update_settings(kinds=st["kinds"], fixed=[x for x in st["fixed"] if x != name])
+    return n
 
 
 def count_expenses():

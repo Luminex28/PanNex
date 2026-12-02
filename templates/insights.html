@@ -12,6 +12,10 @@
     <p class="muted" id="empty-ins-text">Add a few expenses and your spending patterns will appear here.</p>
     <a class="btn primary" href="/add">Add an expense</a>
   </section>
+  <section class="card" id="health-card" aria-label="Money health score" hidden>
+    <div class="section-title" style="padding-left:0" title="A score out of 100 for your saving, budgets, needs vs wants, unusual spending and emergency fund">Money health</div>
+    <div id="health"><p class="muted">Scoring…</p></div>
+  </section>
   <div class="row2" id="charts">
     <section class="card" aria-label="Spending by category">
       <div class="section-title" style="padding-left:0">By category</div>
@@ -38,10 +42,6 @@
     <section class="card" aria-label="Needs and wants">
       <div class="section-title" style="padding-left:0">Needs vs wants · this month</div>
       <div id="nw"></div>
-    </section>
-    <section class="card" aria-label="Money health score">
-      <div class="section-title" style="padding-left:0">Money health</div>
-      <div id="health"><p class="muted">Scoring…</p></div>
     </section>
   </div>
   <section class="card" id="trend-card" aria-label="Month comparison">

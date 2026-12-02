@@ -16,6 +16,50 @@ def prev_month_key(d: date) -> str:
     return month_key(d.replace(day=1) - timedelta(days=1))
 
 
+def forecast(rows, budgets, settings, month, days_elapsed, days_in_month, is_current, prev_rows=()):
+    """Month-end spending, with fixed costs kept apart from day-to-day spending.
+
+    Fixed costs (recurring bills, and categories marked Fixed on the Plan page) are counted once: what has
+    gone out, plus recurring bills still due this month, plus the rest of a fixed category's limit. Only
+    day-to-day spending is projected from the pace, so rent on the 1st no longer multiplies by 30.
+    In the first week the pace says little, so day-to-day spending is assumed to follow its limits."""
+    fixed_cats = set(settings.get("fixed") or [])
+    is_fixed = lambda r: r.get("source") == "recurring" or r["category"] in fixed_cats
+    fixed_spent = sum(r["amount"] for r in rows if is_fixed(r))
+    total = sum(r["amount"] for r in rows)
+    variable_spent = total - fixed_spent
+    due = {}
+    if is_current:
+        for b in db.list_recurring():
+            if b.get("active", 1) and b.get("last_applied") != month:
+                due[b["category"]] = due.get(b["category"], 0) + b["amount"]
+    fixed_due = sum(due.values())
+    # a fixed category (say Electricity) with no bill posted yet still costs its limit this month
+    spent_in = {}
+    for r in rows:
+        spent_in[r["category"]] = spent_in.get(r["category"], 0) + r["amount"]
+    fixed_rest = sum(max(budgets.get(c, 0) - spent_in.get(c, 0) - due.get(c, 0), 0) for c in fixed_cats) if is_current else 0
+    fixed_expected = fixed_spent + fixed_due + fixed_rest
+    # what the limits leave for day-to-day spending once fixed costs are covered
+    cap = settings.get("cap") or sum(budgets.values())
+    variable_budget = max(cap - fixed_expected, 0) if cap else 0
+    if not is_current or not days_elapsed:
+        variable_expected, basis = variable_spent, "actual"
+    elif days_elapsed >= 7:
+        variable_expected, basis = variable_spent / days_elapsed * days_in_month, "pace"
+    elif variable_budget:
+        pace = variable_spent / days_elapsed * days_in_month
+        variable_expected, basis = max(variable_spent, min(pace, variable_budget)), "plan"
+    elif prev_rows:  # no room left in the limits: a usual month says more than two days do
+        prev_var = sum(r["amount"] for r in prev_rows if not is_fixed(r))
+        variable_expected, basis = max(variable_spent, prev_var), "usual"
+    else:
+        variable_expected, basis = variable_spent / days_elapsed * days_in_month, "pace"
+    return {"fixed_spent": fixed_spent, "fixed_due": fixed_due, "fixed_expected": fixed_expected,
+            "variable_spent": variable_spent, "variable_expected": variable_expected, "variable_budget": variable_budget,
+            "expected": fixed_expected + variable_expected, "basis": basis, "is_fixed": is_fixed}
+
+
 def summary(month=None):
     t = db.today()
     month = month or month_key(t)
@@ -40,16 +84,24 @@ def summary(month=None):
         cats.append({"category": cat, "spent": round(spent[cat]), "budget": round(limit),
                      "pct": None if pct is None else round(pct), "status": status})
 
+    budget_total = sum(budgets.values())
+    settings = db.get_settings()
+    cap = settings["cap"] or budget_total
+    prev_rows = db.month_rows(prev_month_key(date(y, m, 1)))
+    fc = forecast(rows, budgets, settings, month, days_elapsed, days_in_month, is_current, prev_rows)
+    projected = fc["expected"]
+    var_by_day = {}
+    for r in rows:
+        if not fc["is_fixed"](r):
+            var_by_day[r["date"]] = var_by_day.get(r["date"], 0) + r["amount"]
     by_day = {}
     for r in rows:
         by_day[r["date"]] = by_day.get(r["date"], 0) + r["amount"]
     daily = []
     for dnum in range(1, (days_elapsed if is_current else days_in_month) + 1):
         key = f"{month}-{dnum:02d}"
-        daily.append({"date": key, "amount": round(by_day.get(key, 0))})
+        daily.append({"date": key, "amount": round(by_day.get(key, 0)), "variable": round(var_by_day.get(key, 0))})
 
-    budget_total = sum(budgets.values())
-    projected = total / days_elapsed * days_in_month if days_elapsed else 0
 
     prev_rows = db.month_rows(prev_month_key(date(y, m, 1)))
     prev_total = sum(r["amount"] for r in prev_rows)
@@ -73,15 +125,18 @@ def summary(month=None):
         elif c["status"] == "warn":
             alerts.append({"level": "warn", "message":
                            f"{c['category']} has used {c['pct']}% of its budget (₹{_inr(c['spent'])} of ₹{_inr(c['budget'])})."})
-    if budget_total and is_current and days_elapsed >= 7 and projected > budget_total:  # one day says little about the month
+    if cap and is_current and days_elapsed >= 7 and projected > cap:  # one day says little about the month
         alerts.append({"level": "warn", "message":
                        f"At this pace you'll spend about ₹{_inr(round(projected))} this month, "
-                       f"₹{_inr(round(projected - budget_total))} over your ₹{_inr(round(budget_total))} budget."})
+                       f"₹{_inr(round(projected - cap))} over your ₹{_inr(round(cap))} budget."})
 
     return {
         "month": month, "today": t.isoformat(), "is_current": is_current,
         "days_elapsed": days_elapsed, "days_in_month": days_in_month,
-        "total_spent": round(total), "budget_total": round(budget_total),
+        "total_spent": round(total), "budget_total": round(budget_total), "cap": round(cap), "income": db.get_income(),
+        "fixed_spent": round(fc["fixed_spent"]), "fixed_due": round(fc["fixed_due"]), "fixed_expected": round(fc["fixed_expected"]),
+        "variable_spent": round(fc["variable_spent"]), "variable_expected": round(fc["variable_expected"]),
+        "variable_budget": round(fc["variable_budget"]), "forecast_basis": fc["basis"],
         "remaining": round(budget_total - total),
         "projected": round(projected), "prev_month_total": round(prev_total),
         "change_vs_last_month_pct": change_pct,
@@ -157,8 +212,12 @@ _FEE_WORDS = re.compile(r"\b(delivery|platform|convenience|handling|packaging|su
 _STREAMING = re.compile(r"\b(netflix|prime|hotstar|jiocinema|zee5|sonyliv|youtube premium)\b", re.I)
 
 
-def need_or_want(category, description=""):
-    """'need' or 'want'. Built-in categories map directly; anything else is judged by its wording."""
+def need_or_want(category, description="", kinds=None):
+    """'need' or 'want'. The user's own choice on the Plan page wins; then built-in categories map directly;
+    anything else is judged by its wording."""
+    kinds = db.get_settings()["kinds"] if kinds is None else kinds
+    if kinds.get(category) in ("need", "want"):
+        return kinds[category]
     if category in NEEDS:
         return "need"
     if category in WANTS:
@@ -337,8 +396,9 @@ def needs_wants(lo=None, hi=None, income=None):
     rows = db.rows_between(lo.isoformat(), hi.isoformat())
     out = {"need": 0.0, "want": 0.0}
     cats = {}
+    kinds = db.get_settings()["kinds"]
     for r in rows:
-        kind = need_or_want(r["category"], r["description"])
+        kind = need_or_want(r["category"], r["description"] if r["category"] not in kinds else "", kinds)
         out[kind] += r["amount"]
         cats.setdefault(r["category"], {"category": r["category"], "kind": kind, "amount": 0})
         cats[r["category"]]["amount"] += r["amount"]
@@ -471,29 +531,29 @@ def health_score(income=None):
 # Savings: what is left of the monthly income after spending
 # ======================================================================
 def savings(income=None, months=6):
-    """Savings worked out for the user: income minus spending, this month (so far and at the current pace)
-    and for each complete month before it. Income is the one monthly figure on the Plan page."""
+    """Savings worked out for the user: income minus spending, this month (so far and expected at month end)
+    and for each complete month before it. Fixed costs count once at their amount (see forecast()).
+    Also the plan: income minus the spending cap is what is set aside each month, and how it is shared
+    between the goals."""
     s = summary()
     hist = [h for h in monthly_history(months) if not h["month"].endswith("(projected)")][::-1]  # oldest first
     goals = db.list_goals()
+    st = db.get_settings()
     out = {"income": round(income) if income else None, "month": s["month"],
            "spent": s["total_spent"], "projected": s["projected"],
+           "fixed_expected": s["fixed_expected"], "variable_spent": s["variable_spent"],
+           "variable_expected": s["variable_expected"], "cap": s["cap"] or None,
            "days_elapsed": s["days_elapsed"], "days_in_month": s["days_in_month"],
            "goals_saved": round(sum(g["saved"] for g in goals)), "goals_target": round(sum(g["target"] for g in goals)),
            "history": [{"month": h["month"], "spent": h["total"]} for h in hist]}
+    out["allocation"] = allocation(income, s["cap"], goals, st)
     if not income:
         return out
     pct = lambda v: round(v / income * 100)
-    # Month-end estimate: the current pace once a week has passed; before that one day says little,
-    # so use a usual month (never less than what is already spent).
-    usual = round(sum(h["spent"] for h in out["history"]) / len(out["history"])) if out["history"] else None
-    if s["days_elapsed"] >= 7 or usual is None:
-        expected, basis = s["projected"], "pace"
-    else:
-        expected, basis = max(usual, s["total_spent"]), "usual"
+    expected, basis = s["projected"], s["forecast_basis"]
     out.update({"so_far": round(income - s["total_spent"]), "expected_spend": round(expected), "basis": basis,
                 "this_month": round(income - expected), "rate": pct(income - expected),
-                "target": round(income * .2)})
+                "target": round(income - s["cap"]) if s["cap"] and s["cap"] < income else round(income * .2)})
     for h in out["history"]:
         h["saved"] = round(income - h["spent"]); h["rate"] = pct(income - h["spent"])
     if out["history"]:
@@ -502,3 +562,36 @@ def savings(income=None, months=6):
         out["average"] = round(sum(done) / len(done))
         out["last_month"] = out["history"][-1]["saved"]
     return out
+
+
+def allocation(income, cap, goals, st):
+    """Where the planned savings go each month. Planned savings = income - spending cap. Each goal gets the
+    amount the user set; goals without one get what their deadline needs (or an equal share), within what is left."""
+    planned = round(income - cap) if income and cap and income > cap else 0
+    alloc = {str(k): v for k, v in (st.get("alloc") or {}).items()}
+    t = db.today()
+    rows, left = [], planned
+    open_goals = [g for g in goals if g["saved"] < g["target"]]
+    for g in open_goals:  # the user's own amounts first
+        if str(g["id"]) in alloc:
+            amt = max(0, round(min(float(alloc[str(g["id"])]), g["target"] - g["saved"])))
+            rows.append({"goal_id": g["id"], "name": g["name"], "amount": amt, "set_by": "you"})
+            left -= amt
+    auto = [g for g in open_goals if str(g["id"]) not in alloc]
+    dated = [g for g in auto if g.get("deadline")]
+    undated = [g for g in auto if not g.get("deadline")]
+    for g in sorted(dated, key=lambda g: g["deadline"]):  # goals with a date get what the date needs, soonest first
+        remaining = g["target"] - g["saved"]
+        days = (date.fromisoformat(g["deadline"]) - t).days
+        need = remaining / max(days / 30.4, 1) if days > 0 else remaining
+        amt = max(0, round(min(need, remaining, max(left, 0))))
+        rows.append({"goal_id": g["id"], "name": g["name"], "amount": amt, "set_by": "auto"})
+        left -= amt
+    share = max(left, 0) / len(undated) if undated else 0  # the rest is shared equally
+    for g in undated:
+        amt = max(0, round(min(share, g["target"] - g["saved"])))
+        rows.append({"goal_id": g["id"], "name": g["name"], "amount": amt, "set_by": "auto"})
+        left -= amt
+    month = month_key(t)
+    return {"planned": planned, "goals": rows, "unassigned": round(left),
+            "month": month, "moved_this_month": st.get("alloc_done") == month}

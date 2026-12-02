@@ -58,6 +58,10 @@
   <h2 id="cat-sheet-title">New category</h2>
   <label>Name<input class="field" name="name" maxlength="30" placeholder="e.g. Pets, Rent, Gym" required></label>
   <label>Monthly budget ₹ (optional)<input class="field" name="budget" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+  <div><div class="muted small" style="margin-bottom:6px">Counts as</div>
+    <div class="segmented kind-pick" role="radiogroup" aria-label="Need or want">
+      <label><input type="radio" name="kind" value="need"> Need</label><label><input type="radio" name="kind" value="want" checked> Want</label></div>
+    <label class="check-row"><input type="checkbox" name="fixed"> Fixed amount every month (rent, a bill)</label></div>
   <div><div class="muted small" style="margin-bottom:6px">Icon</div><div class="pick-grid" id="icon-grid"></div></div>
   <div><div class="muted small" style="margin-bottom:6px">Colour in charts</div><div class="swatches" id="color-grid"></div></div>
   <div class="actions">

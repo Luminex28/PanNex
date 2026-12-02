@@ -36,7 +36,9 @@ Try it as a judge: **Try the demo** → **Add → Import a bank or UPI statement
 |---|---|
 | Several expenses in one sentence ("coffee 80 and lunch 200") | `ai.parse_expenses`, Add page |
 | Savings goals ("save 10000 by March") | Plan page, Dashboard, `/api/goals` |
-| **Savings**, worked out as income minus spending for every month (this month estimated), against a 20% target | Plan page, Dashboard Savings card, `/api/savings` |
+| **Savings**, worked out as income minus spending for every month (this month estimated); fixed costs such as rent count once instead of being projected from the daily pace | Plan page, Dashboard Savings card, `/api/savings` |
+| **Monthly money**: income and a spending cap that the category limits add up to ("Fit limits to the cap"); income minus the cap is shared between savings goals each month | Plan page, `/api/plan`, `/api/savings/move` |
+| **Need / want and Fixed** for every category, built-in or your own | Plan page, New category form, `/api/plan` |
 | Recurring bills (posted once a month) | Plan page, `/api/recurring` |
 | **Split bills** for people living together: set up by number of people, equal split among whoever takes part, who-paid-what record, fewest repayments to settle up; your share is logged as a personal expense | `/split`, `/api/split/...`, `db.split_*` tables |
 | New category straight from the Add page (keeps the typed amount) | Add page tile → `POST /api/categories` |
@@ -118,5 +120,5 @@ statement.py  CSV/PDF/screenshot statement import and the sample UPI statement
 analytics.py  totals, alerts, projections, flags, health score            db.py         SQLite + dummy-data seeding
 templates/    base.html + one page per task: home, add (tap-to-add keypad), insights, expenses, assistant, budgets
 static/       style.css (Apple-style design system), common.js, one JS file per page
-tests/        119 automated tests
+tests/        128 automated tests
 ```

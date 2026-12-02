@@ -1,9 +1,69 @@
-let budgets = {}; const timers = {};
+let budgets = {}, PLAN = null; const timers = {};
 const digits = (s) => Number(String(s).replace(/[^\d]/g, "")) || 0;   // "6,000" -> 6000
+const fmt = (n) => (n ? Math.round(n).toLocaleString("en-IN") : "");
 const STEP = 500;
-function total() { $("#total").textContent = `· ${inr(Object.values(budgets).reduce((a, b) => a + b, 0))} a month in total`; }
+const limitsTotal = () => window.CATEGORIES.reduce((a, c) => a + (budgets[c] || 0), 0);
+
+// ---------- monthly money: income, spending cap, and what is left to save ----------
+function drawMoney() {
+  const inc = PLAN?.income || 0, cap = PLAN?.cap || 0, tot = limitsTotal();
+  if (document.activeElement !== $("#m-income")) $("#m-income").value = fmt(inc);
+  if (document.activeElement !== $("#m-cap")) $("#m-cap").value = fmt(cap);
+  const save = inc - cap;
+  $("#m-save").textContent = !inc || !cap ? "–" : (save < 0 ? "−" : "") + inr(Math.abs(save));
+  $("#m-save").className = save < 0 ? "neg" : "pos";
+  $("#m-save-s").textContent = !inc ? "Add your income" : !cap ? "Set a spending cap" : save < 0 ? "The cap is above your income" : `${Math.round((save / inc) * 100)}% of income, each month`;
+  $("#total").textContent = cap ? `· ${inr(tot)} of your ${inr(cap)} cap` : `· ${inr(tot)} a month in total`;
+  const fit = $("#m-fit"), diff = tot - cap;
+  fit.hidden = !cap || Math.abs(diff) < 1;
+  if (!fit.hidden) fit.innerHTML = `<span>${diff > 0 ? `Your limits add up to <b>${inr(tot)}</b>, ${inr(diff)} more than the cap.` : `<b>${inr(-diff)}</b> of the cap isn't given to any category yet.`}</span>
+    <button class="btn small primary" id="m-fit-btn">Fit limits to the cap</button>`;
+}
+async function savePlan(body) { PLAN = await api("/api/plan", { method: "PUT", body: JSON.stringify(body) }); drawMoney(); }
+// Share the cap across the limits: fixed costs keep their amount, the rest scale together (rounded to ₹100)
+function fitLimits(cap) {
+  const fixed = new Set(PLAN.fixed), cats = window.CATEGORIES;
+  const fixedSum = cats.filter((c) => fixed.has(c)).reduce((a, c) => a + (budgets[c] || 0), 0);
+  const flex = cats.filter((c) => !fixed.has(c)), room = Math.max(cap - fixedSum, 0);
+  const cur = flex.reduce((a, c) => a + (budgets[c] || 0), 0);
+  const next = {};
+  flex.forEach((c) => { next[c] = Math.round((cur ? (budgets[c] || 0) / cur : 1 / flex.length) * room / 100) * 100; });
+  const big = flex.reduce((a, c) => (next[c] > (next[a] ?? -1) ? c : a), flex[0]);
+  if (big) next[big] = Math.max(0, next[big] + (room - flex.reduce((a, c) => a + next[c], 0)));   // rounding leftovers
+  return next;
+}
+async function applyFit(cap, quiet) {
+  const before = { ...budgets }, next = fitLimits(cap);
+  budgets = await api("/api/budgets", { method: "PUT", body: JSON.stringify(next) }); draw();
+  toast(quiet ? "Limits fitted to the cap" : "Limits now add up to the cap", { sub: `${inr(limitsTotal())} a month`, action: { label: "Undo", run: async () => {
+    budgets = await api("/api/budgets", { method: "PUT", body: JSON.stringify(before) }); draw(); } } });
+}
+$("#money").addEventListener("click", (e) => { if (e.target.closest("#m-fit-btn")) applyFit(PLAN.cap).catch((err) => toast(err.message, { kind: "bad" })); });
+$("#m-income").addEventListener("change", async (e) => {
+  const v = digits(e.target.value); e.target.value = fmt(v);
+  try {
+    await api("/api/income", { method: "PUT", body: JSON.stringify({ income: v }) });
+    PLAN.income = v || null;
+    if (v && !PLAN.cap_set && !(PLAN.cap && PLAN.cap < v)) {   // first time: start the cap at the current limits, or 80% of income
+      const tot = limitsTotal(); await savePlan({ cap: tot && tot < v ? tot : Math.round(v * 0.8 / 500) * 500 });
+    }
+    drawMoney(); loadSavings();
+  } catch (err) { toast(err.message, { kind: "bad" }); }
+});
+$("#m-cap").addEventListener("change", async (e) => {
+  const v = digits(e.target.value); e.target.value = fmt(v);
+  try { await savePlan({ cap: v }); if (v) await applyFit(v, true); loadSavings(); }
+  catch (err) { toast(err.message, { kind: "bad" }); }
+});
+
+// ---------- category limits, with need/want and fixed tags ----------
+function tags(c) {
+  const kind = PLAN?.kinds?.[c] || "want", fixed = PLAN?.fixed?.includes(c);
+  return `<span class="cat-tags"><button class="tag ${kind}" data-kind="${kind}" aria-label="${esc(c)} counts as a ${kind}. Switch to ${kind === "need" ? "want" : "need"}">${kind === "need" ? "Need" : "Want"}</button><button class="tag fx" data-fixed aria-pressed="${!!fixed}" aria-label="${esc(c)} is a fixed monthly cost">Fixed</button></span>`;
+}
+function total() { drawMoney(); }
 function draw() {
-  $("#rows").innerHTML = window.CATEGORIES.map((c) => `<div class="li">${catIcon(c)}<span class="txt"><span class="t">${esc(c)}</span>${spentLine(c)}</span>
+  $("#rows").innerHTML = window.CATEGORIES.map((c) => `<div class="li">${catIcon(c)}<span class="txt"><span class="t">${esc(c)}</span><span class="cat-sub">${spentLine(c)}${tags(c)}</span></span>
     <span class="stepper" data-c="${esc(c)}"><button data-s="-1" aria-label="Decrease ${esc(c)}">−</button>
     <span class="cur" aria-hidden="true">₹</span><input type="text" inputmode="numeric" value="${Math.round(budgets[c] || 0).toLocaleString("en-IN")}" aria-label="${esc(c)} budget in rupees">
     <button data-s="1" aria-label="Increase ${esc(c)}">+</button></span></div>`).join("");
@@ -14,11 +74,21 @@ function save(c, v) {
   const row = $(`.stepper[data-c="${CSS.escape(c)}"]`)?.closest(".li"), line = row && $(".limit-spent", row);
   if (line) line.outerHTML = spentLine(c);   // the over / close-to-limit note follows the new limit
   timers[c] = setTimeout(async () => {
-    try { await api("/api/budgets", { method: "PUT", body: JSON.stringify({ [c]: v }) }); toast("Saved", { ms: 1200 }); }
+    try { await api("/api/budgets", { method: "PUT", body: JSON.stringify({ [c]: v }) }); toast("Saved", { ms: 1200 }); loadSavings(); }
     catch (e) { toast(e.message, { kind: "bad" }); }
   }, 500);
 }
-$("#rows").addEventListener("click", (e) => {
+$("#rows").addEventListener("click", async (e) => {
+  const k = e.target.closest("[data-kind]"), f = e.target.closest("[data-fixed]");
+  if (k || f) {
+    const c = e.target.closest(".li").querySelector(".stepper").dataset.c;
+    try {
+      if (k) await savePlan({ kinds: { [c]: k.dataset.kind === "need" ? "want" : "need" } });
+      else { const on = f.getAttribute("aria-pressed") !== "true"; await savePlan({ fixed: on ? [...PLAN.fixed, c] : PLAN.fixed.filter((x) => x !== c) }); loadSavings(); }
+      $(".cat-tags", e.target.closest(".li")).outerHTML = tags(c);
+    } catch (err) { toast(err.message, { kind: "bad" }); }
+    return;
+  }
   const b = e.target.closest("[data-s]"); if (!b) return;
   const wrap = b.closest(".stepper"), input = $("input", wrap);
   const v = Math.max(0, digits(input.value) + Number(b.dataset.s) * STEP); input.value = v.toLocaleString("en-IN"); save(wrap.dataset.c, v);
@@ -32,8 +102,8 @@ function spentLine(c) {
   const lim = budgets[c] || 0, cls = lim && x.spent > lim ? "over" : lim && x.spent >= lim * 0.8 ? "near" : "";
   return `<span class="limit-spent ${cls}">${inr(x.spent)} spent${cls === "over" ? `, ${inr(x.spent - lim)} over` : ""}</span>`;
 }
-Promise.all([api("/api/budgets"), api("/api/summary").catch(() => ({ categories: [] }))]).then(([b, s]) => {
-  budgets = b; spent = Object.fromEntries(s.categories.map((x) => [x.category, x])); draw(); });
+Promise.all([api("/api/budgets"), api("/api/summary").catch(() => ({ categories: [] })), api("/api/plan")]).then(([b, s, p]) => {
+  budgets = b; PLAN = p; spent = Object.fromEntries(s.categories.map((x) => [x.category, x])); draw(); loadCategories(); });
 
 // ---------- savings goals ----------
 function goalHtml(g) {
@@ -113,7 +183,7 @@ let pickIcon = null, pickColor = null;
 async function loadCategories() {
   const d = await api("/api/categories");
   $("#custom-cats").innerHTML = d.custom.map((c) => `<div class="li" data-name="${esc(c.name)}">${catIcon(c.name)}
-    <span class="txt"><span class="t">${esc(c.name)}</span><span class="s">Custom category</span></span>
+    <span class="txt"><span class="t">${esc(c.name)}</span><span class="s">Custom category · counts as a ${PLAN?.kinds?.[c.name] === "need" ? "need" : "want"}${PLAN?.fixed?.includes(c.name) ? ", fixed" : ""}</span></span>
     <button class="btn small danger" data-del aria-label="Delete ${esc(c.name)}">Delete</button></div>`).join("")
     || `<div class="empty">None yet. The nine built-in categories are always there.</div>`;
   $("#icon-grid").innerHTML = d.icons.map((i) => `<button type="button" class="pick" aria-pressed="false" data-i="${i}" aria-label="${i.replace(/-/g, " ")} icon">${ico(i)}</button>`).join("");
@@ -126,7 +196,8 @@ $("#color-grid").addEventListener("click", (e) => { const b = e.target.closest("
 $("#cat-form").addEventListener("submit", async (e) => {
   e.preventDefault(); const f = e.target;
   try {
-    await api("/api/categories", { method: "POST", body: JSON.stringify({ name: f.name.value, budget: Number(f.budget.value) || 0, icon: pickIcon, color: pickColor }) });
+    const name = f.name.value.trim().replace(/\s+/g, " ");
+    await api("/api/categories", { method: "POST", body: JSON.stringify({ name, budget: Number(f.budget.value) || 0, icon: pickIcon, color: pickColor, kind: f.kind.value, fixed: f.fixed.checked }) });
     toast("Category added", { ms: 1200 }); setTimeout(() => location.reload(), 400);   // reload so every picker on the page shows it
   } catch (err) { toast(err.message, { kind: "bad" }); }
 });
@@ -136,16 +207,10 @@ $("#custom-cats").addEventListener("click", async (e) => {
   try { await api("/api/categories/" + encodeURIComponent(row.dataset.name), { method: "DELETE" }); location.reload(); }
   catch (err) { toast(err.message, { kind: "bad" }); }
 });
-loadCategories();
+// loadCategories() runs once the plan (need/want, fixed) has loaded
 
 // ---------- AI: suggested budget ----------
 let suggestion = null;
-api("/api/income").then((r) => { if (r.income) $("#income").value = Math.round(r.income); });
-async function saveIncome() {
-  const v = Number($("#income").value) || 0;
-  await api("/api/income", { method: "PUT", body: JSON.stringify({ income: v }) });
-}
-$("#income").addEventListener("change", () => saveIncome().then(loadSavings).catch((e) => toast(e.message, { kind: "bad" })));
 
 // ---------- savings: income minus spending, worked out for you ----------
 const svMonth = (k) => new Date(k + "-01T00:00:00").toLocaleDateString("en-IN", { month: "short", year: "numeric" });
@@ -167,13 +232,15 @@ async function loadSavings() {
       <button class="btn primary">Show my savings</button></form></div></div>${goals}`;
     $("#sv-income").onsubmit = async (e) => {
       e.preventDefault(); const n = Number(e.target.income.value);
-      try { await api("/api/income", { method: "PUT", body: JSON.stringify({ income: n }) }); $("#income").value = n; loadSavings(); }
+      try { await api("/api/income", { method: "PUT", body: JSON.stringify({ income: n }) }); PLAN.income = n;
+        if (!PLAN.cap) { const tot = limitsTotal(); await savePlan({ cap: tot && tot < n ? tot : Math.round(n * 0.8 / 500) * 500 }); }
+        drawMoney(); loadSavings(); }
       catch (err) { toast(err.message, { kind: "bad" }); }
     };
     return;
   }
   const hit = v.this_month >= v.target, h = v.history;
-  const basis = v.basis === "pace" ? "at your current pace" : `if ${svMonth(v.month).split(" ")[0]} is like a usual month`;
+  const basis = v.basis === "pace" ? "at your current pace" : v.basis === "plan" ? "if day-to-day spending stays within its limits" : "for the month";
   const months = h.length >= 2 ? `<div class="sv-rows">${h.map((x) => svRow(svMonth(x.month), x.saved, x.rate, `Spent ${inr(x.spent)}`)).join("")}</div>
     <p class="muted small sv-note">Saved ${signed(v.total)} over ${h.length} months, about ${signed(v.average)} a month. The dashed line is 20% of income.</p>` : "";
   $("#sv").innerHTML = `
@@ -186,9 +253,44 @@ async function loadSavings() {
       <div><span class="k">Spent so far</span><b>${inr(v.spent)}</b><span class="muted small">of ${inr(v.income)} income</span></div>
       <div><span class="k">Last month</span><b class="${(v.last_month ?? 0) < 0 ? "neg" : ""}">${v.last_month == null ? "–" : signed(v.last_month)}</b><span class="muted small">${v.last_month == null ? "No full month yet" : "Actually saved"}</span></div>
     </div>
+    <p class="muted small sv-note">${v.fixed_expected ? `Month end: ${inr(v.fixed_expected)} of fixed costs (rent, bills) counted once, plus about ${inr(v.variable_expected)} of day-to-day spending.`
+      : `Month end: about ${inr(v.variable_expected)} of spending. Mark rent and bills as <b>Fixed</b> below so they count once instead of following your daily pace.`}</p>
     ${months}
     ${goals}`;
+  drawAlloc(v);
 }
+
+// ---------- where the planned savings go: income − cap, shared between the goals ----------
+function drawAlloc(v) {
+  const al = v.allocation, el = $("#alloc"), month = svMonth(al.month).split(" ")[0];
+  if (!v.income || !v.cap) { el.innerHTML = `<p class="muted">Set your income and a spending cap under <a href="#money">Monthly money</a>: what's left is shared between your goals here.</p>`; return; }
+  if (al.planned <= 0) { el.innerHTML = `<p class="muted">Your spending cap uses all of your income, so nothing is set aside. Lower the cap under <a href="#money">Monthly money</a> to start saving.</p>`; return; }
+  const rows = al.goals.map((g) => `<div class="al-row" data-g="${g.goal_id}"><span class="al-n">${ico("target")}<span>${esc(g.name)}<small>${g.set_by === "you" ? "Set by you" : "Worked out from the goal"}</small></span></span>
+      <span class="money-in al-in"><span aria-hidden="true">₹</span><input type="text" inputmode="numeric" value="${fmt(g.amount) || "0"}" aria-label="Monthly amount for ${esc(g.name)}"></span>
+      ${g.set_by === "you" ? `<button class="link-btn small" data-auto aria-label="Work out ${esc(g.name)} automatically">Auto</button>` : `<span class="al-gap"></span>`}</div>`).join("");
+  const free = al.unassigned;
+  el.innerHTML = `<div class="al-head"><span>Each month <b>${inr(al.planned)}</b> is left after your cap.</span></div>
+    ${rows || `<p class="muted small">No open goals. <a href="#goal-add">Add a goal</a> and your savings are shared out here.</p>`}
+    <div class="al-row al-free"><span class="al-n">${ico("piggy")}<span>${free < 0 ? "Over-shared" : "Not given to a goal"}<small>${free < 0 ? "The shares add up to more than you set aside" : "Stays in your account as savings"}</small></span></span><b class="${free < 0 ? "neg" : ""}">${free < 0 ? "−" : ""}${inr(Math.abs(free))}</b><span class="al-gap"></span></div>
+    ${rows ? `<div class="al-act"><button class="btn primary small" id="al-move" ${al.moved_this_month ? "disabled" : ""}>${al.moved_this_month ? `${month} savings are in your goals` : `Put ${month}'s savings into goals`}</button>
+      <span class="muted small">Adds each share to its goal once a month, when the money is actually set aside.</span></div>` : ""}`;
+}
+$("#alloc").addEventListener("change", async (e) => {
+  const row = e.target.closest("[data-g]"); if (!row || !e.target.matches("input")) return;
+  const v = digits(e.target.value);
+  try { await savePlan({ alloc: { [row.dataset.g]: v } }); loadSavings(); } catch (err) { toast(err.message, { kind: "bad" }); }
+});
+$("#alloc").addEventListener("click", async (e) => {
+  const row = e.target.closest("[data-g]");
+  try {
+    if (row && e.target.closest("[data-auto]")) { await savePlan({ alloc: { [row.dataset.g]: null } }); loadSavings(); }
+    else if (e.target.closest("#al-move")) {
+      const r = await api("/api/savings/move", { method: "POST" });
+      toast("Savings added to your goals", { sub: `${inr(r.total)} shared between ${r.moved.length} goal${r.moved.length === 1 ? "" : "s"}` });
+      loadGoals(); loadSavings();
+    }
+  } catch (err) { toast(err.message, { kind: "bad" }); }
+});
 loadSavings();
 // links such as /budgets#rec-form open the folded form they point at
 { const t = location.hash && document.querySelector(location.hash);
@@ -196,7 +298,6 @@ loadSavings();
 $("#suggest").onclick = async () => {
   const b = $("#suggest"); b.disabled = true; b.textContent = "Thinking…";
   try {
-    await saveIncome();
     suggestion = await api("/api/budget/suggest");
     $("#sg-engine").hidden = false; $("#sg-engine").textContent = engineLabel(suggestion.engine);
     $("#sg-engine").className = "pill" + (suggestion.engine === "gemini" ? " live" : "");
@@ -208,7 +309,7 @@ $("#suggest").onclick = async () => {
         <td class="num">${inr(c.limit)}${ch != null && ch !== 0 ? `<div class="muted small" style="font-weight:400">${ch > 0 ? "+" : ""}${ch}%</div>` : ""}</td>
         <td class="reason">${esc(c.reason)}</td></tr>`;
     }).join("") + `<tr><td><b>Total</b></td><td class="num">${inr(suggestion.avg_total)}</td><td class="num">${inr(suggestion.total)}</td>
-        <td class="reason">${suggestion.income ? `Leaves ${inr(Math.max(suggestion.savings, 0))} (${Math.max(suggestion.savings_pct, 0)}%) of your income to save.` : "Add your income above to aim for 20% savings."}</td></tr>`;
+        <td class="reason">${suggestion.income ? `Leaves ${inr(Math.max(suggestion.savings, 0))} (${Math.max(suggestion.savings_pct, 0)}%) of your income to save.` : "Add your income under Monthly money to aim for 20% savings."}</td></tr>`;
     $("#sg-out").hidden = false;
   } catch (e) { toast(e.message, { kind: "bad", ms: 5000 }); }
   finally { b.disabled = false; b.innerHTML = ico("sparkles") + " Suggest my budget"; }
@@ -217,7 +318,7 @@ $("#sg-close").onclick = () => { $("#sg-out").hidden = true; };
 $("#sg-apply").onclick = async () => {
   if (!suggestion) return;
   const body = Object.fromEntries(suggestion.categories.map((c) => [c.category, c.limit]));
-  try { budgets = await api("/api/budgets", { method: "PUT", body: JSON.stringify(body) }); draw(); $("#sg-out").hidden = true; toast("Budget updated", { sub: `${inr(suggestion.total)} a month in total` }); }
+  try { budgets = await api("/api/budgets", { method: "PUT", body: JSON.stringify(body) }); await savePlan({ cap: suggestion.total }); draw(); $("#sg-out").hidden = true; toast("Budget updated", { sub: `${inr(suggestion.total)} a month in total` }); }
   catch (e) { toast(e.message, { kind: "bad" }); }
 };
 

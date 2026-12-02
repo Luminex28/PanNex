@@ -40,7 +40,7 @@ async function load() {
 
   $("#ai-card").hidden = !s.is_current;
   $("#report-link").href = "/report?month=" + state.month;
-  $("#flags-card").hidden = $("#nw-row").hidden = !s.is_current;
+  $("#flags-card").hidden = $("#nw-row").hidden = $("#health-card").hidden = !s.is_current;
   if (s.is_current) { loadInsights(false); loadFlags(); loadHealth(); }
 }
 
@@ -64,7 +64,7 @@ async function loadFlags() {
         <span><i style="background:var(--want)"></i>Wants <b>${inr(nw.wants)}</b> (${nw.wants_pct}%)</span></div>
       <p class="muted small" style="margin-top:10px">${nw.guideline
         ? `50/30/20 guide for your ${inr(nw.income)} income: needs up to ${inr(nw.guideline.needs)}, wants up to ${inr(nw.guideline.wants)}, save ${inr(nw.guideline.savings)}. Wants are ${nw.wants_pct}% of what you've spent; the guide keeps them to about a third.`
-        : `Needs are essentials (groceries, bills, transport, health, education); wants are the rest. <a href="/budgets">Add your income</a> to compare with the 50/30/20 guide.`}</p>
+        : `Needs are essentials (groceries, bills, transport, health, education); wants are the rest. Change how any category counts on the Plan page. <a href="/budgets">Add your income</a> to compare with the 50/30/20 guide.`}</p>
       <div class="muted small" style="margin-top:8px">${nw.categories.map((c) => `${esc(c.category)}: ${c.kind}`).join(" · ")}</div>`
       : `<p class="muted">No spending this month yet.</p>`;
   } catch (e) { $("#flags").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
