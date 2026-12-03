@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinNex · Download</title>
+<meta name="description" content="FinNex is a free budgeting assistant: track spending, plan savings and split bills with your household. Download for Linux and Windows, or use it in your browser.">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F5F2EA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@800&family=Newsreader:opsz,wght@6..72,500..700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F5F2EA; --card: #ffffff; --fill: #EFEBE1; --line: #DDD6C6; --sep: #E5E0D4;
+    --ink: #141414; --label: #1A1A1A; --label2: #5B5750;
+    --green: #004225; --green-2: #0B5233; --on-green: #ffffff;
+    --gold: #CDB57F; --gold-ink: #7A6128; --gold-soft: #F4EDDC;
+    --code: #EFEBE1;
+    --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --head: "Newsreader", Georgia, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #101010; --card: #181818; --fill: #222; --line: #333; --sep: #2a2a2a;
+      --ink: #F4F1EA; --label: #EDEAE3; --label2: #A9A49A;
+      --green: #CDB57F; --green-2: #D9C597; --on-green: #141414;
+      --gold: #CDB57F; --gold-ink: #D9C597; --gold-soft: #26211A; --code: #222; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--label); font: 16px/1.55 var(--font); }
+  a { color: var(--green); text-underline-offset: 3px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  @media (max-width: 600px) { .wrap { padding: 0 16px; } }
+
+  header { display: flex; align-items: center; gap: 16px; padding: 18px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+  .brand img { width: 34px; height: 34px; }
+  .brand b { font: 800 21px/1 "Manrope", var(--font); letter-spacing: -.01em; }
+  .brand b span { color: var(--gold-ink); }
+  header nav { margin-left: auto; display: flex; gap: 20px; font-weight: 500; font-size: 15px; }
+  header nav a { color: var(--label2); text-decoration: none; }
+  header nav a:hover { color: var(--ink); }
+  @media (max-width: 520px) { header nav .hide-sm { display: none; } }
+
+  .hero { display: grid; grid-template-columns: 1fr; gap: 40px; padding: 48px 0 24px; }
+  h1 { font: 600 clamp(40px, 7vw, 68px)/1.02 var(--head); letter-spacing: -.02em; color: var(--ink); margin: 0 0 18px; }
+  .lede { font-size: 19px; color: var(--label2); max-width: 36em; margin: 0 0 28px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 22px; border-radius: 999px;
+    font: 600 16px/1 var(--font); text-decoration: none; border: 1px solid var(--line); color: var(--ink); background: var(--card); cursor: pointer; }
+  .btn.primary { background: var(--green); color: var(--on-green); border-color: var(--green); }
+  .btn.primary:hover { background: var(--green-2); }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .meta { margin-top: 14px; font-size: 14px; color: var(--label2); }
+
+  .shots { position: relative; padding-bottom: 40px; }
+  .shots .desk { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); display: block; box-shadow: 0 30px 60px -30px rgba(20,20,20,.35); }
+  .shots .phone { position: absolute; right: -8px; bottom: 0; width: 26%; height: auto; max-width: 230px; border-radius: 22px;
+    border: 6px solid #141414; box-shadow: 0 24px 50px -20px rgba(0,0,0,.5); }
+  @media (max-width: 600px) { .shots .phone { width: 34%; right: -4px; border-width: 4px; border-radius: 16px; } }
+
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 28px 36px; padding: 56px 0 24px; border-top: 1px solid var(--sep); margin-top: 32px; }
+  .features h3 { font: 600 21px/1.2 var(--head); color: var(--ink); margin: 0 0 6px; }
+  .features p { margin: 0; color: var(--label2); font-size: 15px; }
+
+  section.dl { padding: 56px 0 24px; }
+  h2 { font: 600 clamp(30px, 4.5vw, 42px)/1.1 var(--head); color: var(--ink); margin: 0 0 10px; letter-spacing: -.01em; }
+  .sub { color: var(--label2); margin: 0 0 28px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .card { min-width: 0; grid-template-columns: minmax(0, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; display: grid; gap: 12px; align-content: start; }
+  .card.mine { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+  .card h3 { margin: 0; font: 600 20px/1.2 var(--head); color: var(--ink); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .tag { font: 600 11px/1 var(--font); text-transform: uppercase; letter-spacing: .06em; color: var(--gold-ink); background: var(--gold-soft); padding: 5px 8px; border-radius: 999px; }
+  .card p { margin: 0; color: var(--label2); font-size: 15px; }
+  .file { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--fill);
+    text-decoration: none; color: var(--ink); font-weight: 600; font-size: 15px; }
+  .file:hover { background: var(--gold-soft); }
+  .file small { font-weight: 500; color: var(--label2); white-space: nowrap; }
+  .cmd { position: relative; }
+  .cmd pre { margin: 0; padding: 12px 64px 12px 14px; background: var(--code); border-radius: 10px; overflow-x: auto; font: 13.5px/1.5 ui-monospace, "JetBrains Mono", Menlo, monospace; color: var(--ink); }
+  @media (max-width: 600px) { .cmd pre { white-space: pre-wrap; word-break: break-all; } }
+  .cmd button { position: absolute; top: 7px; right: 7px; border: 1px solid var(--line); background: var(--card); color: var(--label2); border-radius: 7px; font: 600 12px var(--font); padding: 6px 9px; cursor: pointer; }
+  .note { font-size: 14px; color: var(--label2); background: var(--gold-soft); border-radius: 10px; padding: 10px 12px; }
+
+  .faq { padding: 48px 0 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 24px 40px; }
+  .faq h3 { font: 600 18px/1.3 var(--head); color: var(--ink); margin: 0 0 6px; }
+  .faq p { margin: 0; color: var(--label2); font-size: 15px; }
+
+  footer { border-top: 1px solid var(--sep); margin-top: 40px; padding: 24px 0 40px; font-size: 14px; color: var(--label2); display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+  :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="./"><img src="img/logo.svg" alt=""><b>Fin<span>Nex</span></b></a>
+    <nav aria-label="Main">
+      <a href="#download">Download</a>
+      <a class="web-link" href="#">Web app</a>
+      <a class="hide-sm" href="https://github.com/Luminex28/FinNex">Source</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <h1>Money, made clear.</h1>
+        <p class="lede">FinNex tracks what you spend, shows where you stand each day, plans what you can save, and splits shared bills with the people you live with. Free, in English and rupees, with an AI assistant when you want one.</p>
+        <div class="cta">
+          <a class="btn primary" id="main-dl" href="#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
+            <span>Download</span></a>
+          <a class="btn web-link" href="#">Use it in your browser</a>
+        </div>
+        <p class="meta" id="meta">For Linux and Windows. Your data stays on your computer.</p>
+      </div>
+      <div class="shots">
+        <img class="desk" src="img/dashboard.webp" width="2560" height="1600" alt="The FinNex dashboard: balance, expenses and savings cards above a chart of daily spending against the daily budget">
+        <img class="phone" src="img/phone.webp" width="780" height="1688" alt="FinNex on a phone in dark mode, showing the money health score" loading="lazy">
+      </div>
+    </section>
+
+    <section class="features" aria-label="What it does">
+      <div><h3>Add in seconds</h3><p>Type “chai 20, auto 80” or say it. FinNex picks the category and keeps your budgets up to date.</p></div>
+      <div><h3>Know where you stand</h3><p>Balance, daily room to spend and a forecast that counts rent once, not as a spike.</p></div>
+      <div><h3>Plan your savings</h3><p>Set your income and spending cap; FinNex shares what's left between your goals.</p></div>
+      <div><h3>Split bills at home</h3><p>Family and flatmates join with a code. Everyone sees what they owe, never each other's income.</p></div>
+    </section>
+
+    <section class="dl" id="download">
+      <h2>Download FinNex</h2>
+      <p class="sub" id="dl-sub">Pick your system. The latest version is listed on GitHub.</p>
+      <div class="grid">
+        <article class="card" data-os="arch">
+          <h3>Arch Linux <span class="tag">pacman</span></h3>
+          <p>Installs FinNex to your app launcher, like any other package.</p>
+          <a class="file" data-asset="pacman" href="https://github.com/Luminex28/FinNex/releases/latest">FinNex .pacman <small>Download</small></a>
+          <div class="cmd"><pre>sudo pacman -U ~/Downloads/FinNex-*.pacman</pre><button type="button">Copy</button></div>
+        </article>
+        <article class="card" data-os="debian">
+          <h3>Ubuntu, Debian, Mint</h3>
+          <p>A standard .deb package for apt-based systems.</p>
+          <a class="file" data-asset="deb" href="https://github.com/Luminex28/FinNex/releases/latest">FinNex .deb <small>Download</small></a>
+          <div class="cmd"><pre>sudo apt install ~/Downloads/FinNex-*.deb</pre><button type="button">Copy</button></div>
+        </article>
+        <article class="card" data-os="linux">
+          <h3>Any Linux <span class="tag">AppImage</span></h3>
+          <p>One file that runs on most distributions. Nothing to install.</p>
+          <a class="file" data-asset="appimage" href="https://github.com/Luminex28/FinNex/releases/latest">FinNex .AppImage <small>Download</small></a>
+          <div class="cmd"><pre>chmod +x ~/Downloads/FinNex-*.AppImage
+~/Downloads/FinNex-*.AppImage</pre><button type="button">Copy</button></div>
+        </article>
+        <article class="card" data-os="windows">
+          <h3>Windows 10 and 11</h3>
+          <p>A portable app: download and double-click. The .zip has the same app in a folder.</p>
+          <a class="file" data-asset="exe" href="https://github.com/Luminex28/FinNex/releases/latest">FinNex Portable .exe <small>Download</small></a>
+          <a class="file" data-asset="zip" href="https://github.com/Luminex28/FinNex/releases/latest">FinNex .zip <small>Download</small></a>
+          <p class="note">Windows may say it “protected your PC” because the app isn't signed yet. Choose <b>More info</b>, then <b>Run anyway</b>.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="faq" aria-label="Questions">
+      <div><h3>Desktop app or website?</h3><p>The desktop app keeps everything on your computer. The website keeps your data in your account, so you can use it on your phone and share bills with your household.</p></div>
+      <div><h3>Do I need an AI key?</h3><p>No. FinNex works fully with built-in rules. Add a free Google Gemini key in Account to turn on the AI assistant and voice input.</p></div>
+      <div><h3>Is it financial advice?</h3><p>No. FinNex gives general budgeting help and explanations. It doesn't recommend investments.</p></div>
+      <div><h3>How do I update?</h3><p>Download the new version and install it the same way. Your data is kept: it lives in your home folder, not in the app.</p></div>
+    </section>
+  </main>
+
+  <footer>
+    <span>FinNex · a capstone project, 2026</span>
+    <span><a href="https://github.com/Luminex28/FinNex">Source on GitHub</a> · <a href="https://github.com/Luminex28/FinNex/releases">All versions</a></span>
+  </footer>
+</div>
+
+<script>
+// The web app's address. Change it here if the site moves.
+const WEB_APP = "https://budgetbuddy-6h8t.onrender.com";
+const REPO = "Luminex28/FinNex";
+document.querySelectorAll(".web-link").forEach((a) => (a.href = WEB_APP));
+
+// Which system is this? Highlights that card and points the main button at it.
+const ua = navigator.userAgent;
+const os = /Windows/i.test(ua) ? "windows" : /Android|iPhone|iPad/i.test(ua) ? "phone" : /Arch|Manjaro|EndeavourOS/i.test(ua) ? "arch"
+  : /Ubuntu|Debian|Mint/i.test(ua) ? "debian" : /Linux|X11/i.test(ua) ? "linux" : /Mac/i.test(ua) ? "mac" : "";
+const card = document.querySelector(`.card[data-os="${os}"]`);
+if (card) card.classList.add("mine");
+
+const PATTERNS = { pacman: /\.pacman$/, deb: /amd64\.deb$/, appimage: /\.AppImage$/, exe: /^FinNex-Portable-.*\.exe$/, zip: /x64\.zip$/ };
+const NAMES = { windows: "Download for Windows", arch: "Download for Arch Linux", debian: "Download the .deb", linux: "Download the AppImage" };
+const MAIN = { windows: "exe", arch: "pacman", debian: "deb", linux: "appimage" };
+const size = (b) => (b / 1048576).toFixed(0) + " MB";
+const mainBtn = document.querySelector("#main-dl");
+if (os === "phone" || os === "mac") {           // no desktop build: the website is the way in
+  mainBtn.href = WEB_APP; mainBtn.querySelector("span").textContent = "Open FinNex";
+  document.querySelector("#meta").textContent = "On phones and Macs, FinNex runs in the browser. Add it to your home screen to use it like an app.";
+}
+
+// Fill in the real file links and sizes from the latest GitHub release (falls back to the releases page).
+fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
+  .then((r) => (r.ok ? r.json() : Promise.reject()))
+  .then((rel) => {
+    const v = rel.tag_name.replace(/^v/, "");
+    document.querySelector("#dl-sub").textContent = `Version ${v}, released ${new Date(rel.published_at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}.`;
+    document.querySelectorAll("[data-asset]").forEach((a) => {
+      const asset = rel.assets.find((x) => PATTERNS[a.dataset.asset].test(x.name));
+      if (asset) { a.href = asset.browser_download_url; a.querySelector("small").textContent = size(asset.size); }
+    });
+    if (MAIN[os]) {
+      const a = document.querySelector(`[data-asset="${MAIN[os]}"]`);
+      if (a && a.href.includes("/download/")) { mainBtn.href = a.href; mainBtn.querySelector("span").textContent = NAMES[os]; }
+      document.querySelector("#meta").textContent = `Version ${v} · free · your data stays on your computer`;
+    }
+  })
+  .catch(() => {});
+
+document.querySelectorAll(".cmd button").forEach((b) => b.addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1500); } catch (_) {}
+}));
+</script>
+</body>
+</html>

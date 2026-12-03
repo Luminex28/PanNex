@@ -112,6 +112,16 @@ Voice: Electron has no working browser speech recognition, so the mic records a 
 Gemini transcribe it (the same path serves Firefox and Safari on the website). Recorded text is shown for checking,
 never saved automatically. The local server only answers requests that carry a per-launch secret cookie set by the window.
 
+## Download page and releases
+
+`docs/index.html` is a small download page for GitHub Pages (Settings > Pages > Deploy from a branch > `main`, folder `/docs`;
+it appears at https://luminex28.github.io/FinNex/). It reads the latest GitHub Release and links each file, so it never
+needs editing for a new version. To publish a release of the desktop app (needs `github-cli`: `sudo pacman -S github-cli`, then `gh auth login`):
+
+```bash
+cd desktop && ./build.sh all && ./release.sh
+```
+
 ## Deploy on Render (free)
 1. Push this folder to a GitHub repo (`.env` and `data/` are git-ignored).
 2. render.com → New → Blueprint (uses `render.yaml`) or New → Web Service
