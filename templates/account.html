@@ -21,7 +21,8 @@
       <input class="field" type="password" name="current" placeholder="Current password" autocomplete="current-password" required aria-label="Current password">
       <input class="field" type="password" name="new" placeholder="New password (8+ characters)" autocomplete="new-password" required minlength="8" maxlength="128" aria-label="New password">
       <button class="btn primary">Change password</button>
-      <p class="muted small">Changing it signs you out on your other devices.</p>
+      <p class="muted small" id="pw-note">Changing it signs you out on your other devices.</p>
+      <p class="muted small" id="google-note" hidden>Google sign-in is linked to this account.</p>
     </form></section>
 
   {% if desktop %}

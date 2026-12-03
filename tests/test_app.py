@@ -12,7 +12,8 @@ os.environ.pop("VOICE_TOKEN", None)
 os.environ.setdefault("RATE_LIMIT_PER_MIN", "1000")
 os.environ.setdefault("AUTH_RATE_LIMIT_PER_MIN", "1000")
 os.environ["MAIL_SYNC"] = "1"
-os.environ.pop("SMTP_HOST", None)
+for _k in ("SMTP_HOST", "BREVO_API_KEY", "RESEND_API_KEY", "GOOGLE_CLIENT_ID"):
+    os.environ.pop(_k, None)
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import ai  # noqa: E402
@@ -1296,8 +1297,14 @@ class HouseholdTests(unittest.TestCase):
         self.assertEqual(self.sis.post(f"/api/split/groups/{gid}/members", json={"name": "X"}).status_code, 403)
         self.assertEqual(self.sis.put(f"/api/split/groups/{gid}/members/{self.me}", json={"name": "Boss"}).status_code, 403)
         self.assertEqual(self.sis.put(f"/api/split/groups/{gid}/members/{self.her}", json={"name": "Meera D"}).status_code, 200)
-        # either of them can record a repayment
-        self.assertEqual(self.sis.post(f"/api/split/groups/{gid}/settlements", json={"from": self.her, "to": self.me, "amount": 1000}).status_code, 201)
+        # a repayment is marked by the person who gets the money (or the owner): Meera can't clear her own debt
+        r = self.sis.post(f"/api/split/groups/{gid}/settlements", json={"from": self.her, "to": self.me, "amount": 1000})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.owner.post(f"/api/split/groups/{gid}/settlements", json={"from": self.her, "to": self.me, "amount": 1000}).status_code, 201)
+        sid = self.owner.get(f"/api/split/groups/{gid}").get_json()["settlements"][0]["id"]
+        self.assertEqual(self.sis.delete(f"/api/split/groups/{gid}/settlements/{sid}").status_code, 404)
+        # when Priya owes Meera, Meera (the one paid) can mark it
+        self.assertEqual(self.sis.post(f"/api/split/groups/{gid}/settlements", json={"from": self.me, "to": self.her, "amount": 10}).status_code, 201)
         # deleting the shared expense removes both personal halves
         self.assertEqual(self.owner.delete(f"/api/split/groups/{gid}/expenses/{rent['id']}").status_code, 200)
         self.assertFalse(any(e["description"].startswith("Rent (split") for e in self.sis.get("/api/expenses?limit=100").get_json()))
@@ -1320,6 +1327,84 @@ class HouseholdTests(unittest.TestCase):
         self.assertEqual(self.sis.get(f"/api/split/groups/{self.g['id']}").status_code, 404)
         names = [m["name"] for m in self.owner.get(f"/api/split/groups/{self.g['id']}").get_json()["members"]]
         self.assertIn("Meera", names)
+
+
+# a 1x1 JPEG
+_JPEG = ("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////"
+         "wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=")
+
+
+class AccountRecoveryAndPhotoTests(unittest.TestCase):
+    """1.5.0: profile photos (seen only by you and your households), Google sign-in, email through an HTTPS API."""
+
+    def _account(self, email, name="Asha"):
+        c = new_client(guest=False)
+        self.assertEqual(c.post("/api/auth/signup", json={"email": email, "password": "a-long-password-1", "name": name}).status_code, 201)
+        return c
+
+    def test_photo_upload_and_privacy(self):
+        a, b, stranger = self._account("ph1@example.test"), self._account("ph2@example.test", "Ravi"), self._account("ph3@example.test", "X")
+        self.assertEqual(a.put("/api/me/photo", json={"photo": "data:image/png;base64," + _JPEG}).status_code, 400)  # wrong type claimed
+        self.assertEqual(a.put("/api/me/photo", json={"photo": "data:text/html;base64,PGI+"}).status_code, 400)
+        r = a.put("/api/me/photo", json={"photo": "data:image/jpeg;base64," + _JPEG})
+        self.assertEqual(r.status_code, 200)
+        url = r.get_json()["photo"]
+        self.assertEqual(a.get(url).headers["Content-Type"], "image/jpeg")
+        self.assertIn(url, a.get("/").get_data(as_text=True))   # shown in the sidebar
+        # a household member sees it through the group; a stranger can't
+        g = a.post("/api/split/groups", json={"name": "Home", "people": 2, "names": ["Asha", "Ravi"]}).get_json()
+        code = a.post(f"/api/split/groups/{g['id']}/members/{g['members'][1]['id']}/invite").get_json()["code"]
+        b.post("/api/split/join", json={"code": code})
+        mine = next(m for m in b.get(f"/api/split/groups/{g['id']}").get_json()["members"] if m["name"] == "Asha")
+        self.assertEqual(b.get(mine["photo"]).status_code, 200)
+        self.assertEqual(stranger.get(mine["photo"]).status_code, 404)
+        self.assertEqual(a.delete("/api/me/photo").status_code, 200)
+        self.assertIsNone(a.get("/api/me").get_json()["photo"])
+        self.assertEqual(new_client().put("/api/me/photo", json={"photo": "data:image/jpeg;base64," + _JPEG}).status_code, 403)
+
+    def test_google_sign_in_links_and_creates(self):
+        claims = lambda email, sub: {"email": email, "sub": sub, "name": "Gita Rao", "email_verified": "true"}
+        with mock.patch.object(app_module, "GOOGLE_CLIENT_ID", "cid"):
+            self.assertEqual(new_client(guest=False).post("/api/auth/google", json={"credential": "bad"}).status_code, 401)
+            # existing account with the same email: Google recovers it (no password needed)
+            self._account("gg1@example.test")
+            with mock.patch.object(app_module, "_verify_google", return_value=claims("gg1@example.test", "s1")):
+                c = new_client(guest=False)
+                r = c.post("/api/auth/google", json={"credential": "x"})
+                self.assertEqual(r.status_code, 200)
+                self.assertTrue(c.get("/api/me").get_json()["google"])
+            # new email: a Google-only account is made; password sign-in is refused, and they can set a password
+            with mock.patch.object(app_module, "_verify_google", return_value=claims("gg2@example.test", "s2")):
+                c = new_client(guest=False)
+                self.assertEqual(c.post("/api/auth/google", json={"credential": "x"}).status_code, 201)
+            me = c.get("/api/me").get_json()
+            self.assertEqual((me["name"], me["has_password"]), ("Gita Rao", False))
+            self.assertEqual(new_client(guest=False).post("/api/auth/login", json={"email": "gg2@example.test", "password": "whatever-123"}).status_code, 401)
+            self.assertEqual(c.post("/api/me/password", json={"new": "new-password-9"}).status_code, 200)
+            self.assertEqual(new_client(guest=False).post("/api/auth/login", json={"email": "gg2@example.test", "password": "new-password-9"}).status_code, 200)
+        self.assertEqual(new_client(guest=False).post("/api/auth/google", json={"credential": "x"}).status_code, 404)   # not configured
+
+    def test_verify_google_checks_audience(self):
+        good = {"aud": "cid", "iss": "accounts.google.com", "email": "a@b.c", "sub": "1", "email_verified": "true", "exp": "9999999999"}
+        resp = mock.Mock(ok=True)
+        with mock.patch.object(app_module, "GOOGLE_CLIENT_ID", "cid"), mock.patch.object(app_module.requests, "get", return_value=resp):
+            resp.json.return_value = good
+            self.assertTrue(app_module._verify_google("t"))
+            for bad in ({"aud": "someone-else"}, {"email_verified": "false"}, {"exp": "1"}, {"iss": "evil.example"}):
+                resp.json.return_value = {**good, **bad}
+                self.assertIsNone(app_module._verify_google("t"))
+
+    def test_reset_email_goes_through_brevo(self):
+        import mailer
+        self._account("mail1@example.test")
+        with mock.patch.dict(os.environ, {"BREVO_API_KEY": "k", "MAIL_FROM": "FinNex <me@gmail.com>"}), \
+                mock.patch.object(mailer.requests, "post", return_value=mock.Mock(ok=True)) as post:
+            new_client(guest=False).post("/api/auth/forgot", json={"email": "mail1@example.test"})
+        body = post.call_args.kwargs["json"]
+        self.assertEqual(post.call_args.args[0], "https://api.brevo.com/v3/smtp/email")
+        self.assertEqual((body["sender"]["email"], body["to"][0]["email"]), ("me@gmail.com", "mail1@example.test"))
+        self.assertIn("/reset?token=", body["textContent"])
+
 
 if __name__ == "__main__":
     unittest.main()

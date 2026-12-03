@@ -223,6 +223,11 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TEXT NOT NULL,
     monthly_income {_NUM}
 );
+CREATE TABLE IF NOT EXISTS user_photos (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    mime TEXT NOT NULL,
+    data TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS password_resets (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     token_hash TEXT NOT NULL UNIQUE,
@@ -325,6 +330,7 @@ CREATE TABLE IF NOT EXISTS split_settlements (
 _SCHEMA = _schema(IS_PG)
 
 
+_ACCOUNT_COLUMNS = (("users", "google_sub", "TEXT"), ("users", "photo_at", "TEXT"))   # Google sign-in, profile photo
 _HOUSEHOLD_COLUMNS = (("split_members", "account_id", "INTEGER"), ("split_members", "invite_code", "TEXT"),
                       ("split_members", "invite_expires", "TEXT"), ("split_expenses", "added_by", "INTEGER"),
                       ("split_shares", "personal_expense_id", "INTEGER"))
@@ -352,7 +358,7 @@ def init_db():
             if "settings" not in have:
                 c.execute("ALTER TABLE users ADD COLUMN settings TEXT")
         # households: split members linked to real accounts (added 3 Dec 2026)
-        for table, col, typ in _HOUSEHOLD_COLUMNS:
+        for table, col, typ in _HOUSEHOLD_COLUMNS + _ACCOUNT_COLUMNS:
             if IS_PG:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {typ}")
             elif col not in [r["name"] for r in c.execute(f"PRAGMA table_info({table})").fetchall()]:
@@ -398,6 +404,31 @@ def upgrade_guest(user_id, email, password_hash, name=None):
                   (email, password_hash, name, user_id))
 
 
+def get_user_by_google(sub):
+    with conn() as c:
+        return _user_row(c.execute("SELECT * FROM users WHERE google_sub=?", (sub,)))
+
+
+def link_google(user_id, sub):
+    with conn() as c:
+        c.execute("UPDATE users SET google_sub=? WHERE id=?", (sub, user_id))
+
+
+# ---------------- profile photo ----------------
+# Stored apart from users so the photo isn't loaded on every request; photo_at versions its URL.
+def set_photo(user_id, mime, data_b64):
+    with conn() as c:
+        c.execute("DELETE FROM user_photos WHERE user_id=?", (user_id,))
+        if data_b64:
+            c.execute("INSERT INTO user_photos(user_id, mime, data) VALUES (?,?,?)", (user_id, mime, data_b64))
+        c.execute("UPDATE users SET photo_at=? WHERE id=?", (_now().replace(" ", "T") if data_b64 else None, user_id))
+
+
+def get_photo(user_id):
+    with conn() as c:
+        return _user_row(c.execute("SELECT mime, data FROM user_photos WHERE user_id=?", (user_id,)))
+
+
 def set_name(user_id, name):
     with conn() as c:
         c.execute("UPDATE users SET name=? WHERE id=?", (name, user_id))
@@ -425,7 +456,7 @@ def set_password(user_id, password_hash):
 def delete_user(user_id):
     with conn() as c:
         c.execute("UPDATE split_members SET account_id=NULL WHERE account_id=? AND user_id<>?", (user_id, user_id))
-        for t in _SPLIT_TABLES + ("expenses", "budgets", "recurring", "goals", "categories", "password_resets"):  # explicit: SQLite FK cascade needs a pragma
+        for t in _SPLIT_TABLES + ("expenses", "budgets", "recurring", "goals", "categories", "password_resets", "user_photos"):  # explicit: SQLite FK cascade needs a pragma
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (user_id,))
         c.execute("DELETE FROM users WHERE id=?", (user_id,))
 
@@ -832,19 +863,29 @@ def list_split_groups():
         groups = _rows(c.execute("SELECT g.id, g.name, g.created_at, g.user_id AS owner_id FROM split_groups g WHERE g.user_id=? OR EXISTS "
                                  "(SELECT 1 FROM split_members m WHERE m.group_id=g.id AND m.account_id=?) ORDER BY g.id", (uid(), uid())))
         ids = [g["id"] for g in groups] or [0]
-        members = _rows(c.execute(f"SELECT id, group_id, name, account_id, invite_code, invite_expires FROM split_members "
-                                  f"WHERE group_id IN ({','.join('?' * len(ids))}) ORDER BY id", ids))
+        members = _rows(c.execute(f"SELECT m.id, m.group_id, m.name, m.account_id, m.invite_code, m.invite_expires, u.photo_at "
+                                  f"FROM split_members m LEFT JOIN users u ON u.id = m.account_id "
+                                  f"WHERE m.group_id IN ({','.join('?' * len(ids))}) ORDER BY m.id", ids))
     me = uid()
     for g in groups:
         owner = g.pop("owner_id")
         g["i_own"] = owner == me
         g["members"] = [{"id": m["id"], "name": m["name"], "is_me": m["account_id"] == me,
                          "joined": m["account_id"] is not None, "is_owner": m["account_id"] == owner,
+                         "photo": f"/api/split/groups/{g['id']}/members/{m['id']}/photo?v={m['photo_at']}" if m["photo_at"] else None,
                          # only the owner sees pending invite codes
                          **({"invite_code": m["invite_code"], "invite_expires": m["invite_expires"]}
                             if owner == me and m["invite_code"] and m["account_id"] is None else {})}
                         for m in members if m["group_id"] == g["id"]]
     return groups
+
+
+def split_member_account(gid, mid):
+    """The account linked to a member of a group the signed-in user can see (for their photo), else None."""
+    with conn() as c:
+        owner = _group_owner(c, gid)
+        r = owner and c.execute("SELECT account_id FROM split_members WHERE id=? AND group_id=? AND user_id=?", (mid, gid, owner)).fetchone()
+        return r["account_id"] if r else None
 
 
 def get_split_group(gid):
@@ -948,9 +989,16 @@ def add_split_settlement(gid, from_member, to_member, amount, on_date):
 
 
 def delete_split_settlement(gid, sid):
+    """The owner, or the person who received the money, can take a repayment back."""
     with conn() as c:
         owner = _group_owner(c, gid)
-        return c.execute("DELETE FROM split_settlements WHERE id=? AND group_id=? AND user_id=?", (sid, gid, owner)).rowcount if owner else 0
+        if not owner:
+            return 0
+        r = c.execute("SELECT m.account_id FROM split_settlements s LEFT JOIN split_members m ON m.id = s.to_member "
+                      "WHERE s.id=? AND s.group_id=? AND s.user_id=?", (sid, gid, owner)).fetchone()
+        if not r or not (owner == uid() or r["account_id"] == uid()):
+            return 0
+        return c.execute("DELETE FROM split_settlements WHERE id=? AND group_id=? AND user_id=?", (sid, gid, owner)).rowcount
 
 
 def member_in_use(gid, mid):

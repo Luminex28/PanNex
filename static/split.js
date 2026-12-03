@@ -1,11 +1,14 @@
 // Split bills: shared homes, equal splits, who-paid-what, settle up. Each person who joined with their own account
 // gets their share logged as a personal expense by the server; nobody sees anyone else's income or own spending.
-let groups = [], G = null, people = 3, who = new Set();
+let groups = [], G = null, people = 3, who = new Set(), lastJson = "";
 const today = () => new Date().toLocaleDateString("en-CA");
 const remember = (id) => { try { localStorage.setItem("finnex-split-group", id); } catch (_) {} };
 const recalled = () => { try { return Number(localStorage.getItem("finnex-split-group")); } catch (_) { return 0; } };
 const nameOf = (id) => { const m = G.members.find((x) => x.id === Number(id)); return m ? m.name : "Someone"; };
 const me = () => G.members.find((m) => m.is_me);
+// Repayments are marked by the person who gets the money (or the group's owner), so nobody can clear their own debt
+const canMark = (to) => G.i_own || (me() && me().id === Number(to));
+const avatar = (m) => `<span class="sp-av" aria-hidden="true">${m.photo ? `<img src="${esc(m.photo)}" alt="" loading="lazy">` : esc(m.name.slice(0, 1).toUpperCase())}</span>`;
 const money = (n) => { const v = Math.round(Number(n) * 100) / 100; return "₹" + v.toLocaleString("en-IN", Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
 // ---------- setup ----------
@@ -73,7 +76,7 @@ $("#groups").addEventListener("click", async (e) => {
 
 function draw(g) {
   const same = G && G.id === g.id, seen = same ? new Set(G.members.map((m) => m.id)) : null;
-  G = g;
+  G = g; lastJson = JSON.stringify(g);
   const mine = me();
   $("#sub").textContent = `${g.name} · ${g.members.length} people · split equally`;
   $("#st-total").textContent = money(g.total);
@@ -104,7 +107,7 @@ function draw(g) {
     const invite = own && !m.joined && !m.invite_code ? `<button class="btn small" data-invite>Invite</button>` : "";
     const code = own && m.invite_code ? `<div class="sp-code-box"><span>Code for ${esc(m.name)}: <b>${esc(m.invite_code.slice(0, 4))} ${esc(m.invite_code.slice(4))}</b><small>Valid for 7 days · they enter it under “Join with a code”</small></span>
         <span class="sp-code-actions"><button class="btn small primary" data-share="${esc(m.invite_code)}">${navigator.share ? "Share" : "Copy link"}</button><button class="link-btn small" data-cancel-invite>Cancel</button></span></div>` : "";
-    return `<div class="li sp-person" data-m="${m.id}"><span class="sp-av" aria-hidden="true">${esc(m.name.slice(0, 1).toUpperCase())}</span>
+    return `<div class="li sp-person" data-m="${m.id}">${avatar(m)}
       <span class="txt">${canRename ? `<button class="t sp-name" data-rename title="Rename">${nameHtml}</button>` : `<span class="t">${nameHtml}</span>`}
       <span class="s">Paid ${money(m.paid)} · share ${money(m.share)}${status ? ` · ${status}` : ""}</span></span>
       <span class="pill ${cls}">${label}</span>${invite}
@@ -119,7 +122,7 @@ function draw(g) {
   const myPays = mine ? g.settle_up.filter((x) => x.from === mine.id) : [], myGets = mine ? g.settle_up.filter((x) => x.to === mine.id) : [];
   $("#you-owe").innerHTML = !mine ? "" : (myPays.length || myGets.length)
     ? `<div class="sp-you-h">${ico("wallet")}<b>${myPays.length ? "What you need to pay" : "What you'll get back"}</b></div>` +
-      [...myPays.map((x) => `<div class="sp-you-row"><span>You pay <b>${esc(nameOf(x.to))}</b></span><b class="neg">${money(x.amount)}</b><button class="btn small primary" data-from="${x.from}" data-to="${x.to}" data-amt="${x.amount}">Paid</button></div>`),
+      [...myPays.map((x) => `<div class="sp-you-row"><span>You pay <b>${esc(nameOf(x.to))}</b></span><b class="neg">${money(x.amount)}</b>${canMark(x.to) ? `<button class="btn small primary" data-from="${x.from}" data-to="${x.to}" data-amt="${x.amount}">Paid</button>` : `<span class="sp-wait">${esc(nameOf(x.to))} marks it paid when they get it</span>`}</div>`),
        ...myGets.map((x) => `<div class="sp-you-row"><span><b>${esc(nameOf(x.from))}</b> pays you</span><b class="pos">${money(x.amount)}</b><button class="btn small" data-from="${x.from}" data-to="${x.to}" data-amt="${x.amount}">Got it</button></div>`)].join("")
     : `<div class="sp-you-h">${ico("check-circle")}<b>You're all square</b><span class="muted small">Nothing to pay and nothing to get back.</span></div>`;
 
@@ -127,7 +130,7 @@ function draw(g) {
   const order = [...g.settle_up].sort((a, b) => (mine && (b.from === mine.id || b.to === mine.id)) - (mine && (a.from === mine.id || a.to === mine.id)));
   $("#settle").innerHTML = order.map((s) => `<div class="li"><span class="sp-arrow" aria-hidden="true">${ico("arrow-right")}</span>
       <span class="txt"><span class="t">${esc(nameOf(s.from))} pays ${esc(nameOf(s.to))}</span><span class="s">${money(s.amount)}</span></span>
-      <button class="btn small" data-from="${s.from}" data-to="${s.to}" data-amt="${s.amount}">Paid</button></div>`).join("")
+      ${canMark(s.to) ? `<button class="btn small" data-from="${s.from}" data-to="${s.to}" data-amt="${s.amount}">${mine && s.to === mine.id ? "Got it" : "Paid"}</button>` : ""}</div>`).join("")
     || `<div class="empty" style="padding:24px 16px">All square. Nobody owes anybody.</div>`;
 
   // history: shared expenses and repayments, newest first
@@ -137,7 +140,7 @@ function draw(g) {
     const when = new Date(x.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
     if (x.kind === "s") return `<div class="li"><span class="sp-arrow paid" aria-hidden="true">${ico("check")}</span>
       <span class="txt"><span class="t">${esc(nameOf(x.from_member))} paid ${esc(nameOf(x.to_member))}</span><span class="s">${when} · repayment</span></span>
-      <span class="amt">${money(x.amount)}</span><button class="sp-x" data-del-s="${x.id}" aria-label="Delete this repayment">${ico("x")}</button></div>`;
+      <span class="amt">${money(x.amount)}</span>${canMark(x.to_member) ? `<button class="sp-x" data-del-s="${x.id}" aria-label="Delete this repayment">${ico("x")}</button>` : `<span class="sp-x-gap"></span>`}</div>`;
     const n = Object.keys(x.shares).length, myShare = mine && x.shares[mine.id];
     return `<div class="li">${catIcon(x.category)}
       <span class="txt"><span class="t">${esc(x.description)}</span>
@@ -259,4 +262,21 @@ $("#leave-group").addEventListener("click", async () => {
 
 // /split?join=CODE (from an invite link) opens the join form with the code filled in
 const joinCode = new URLSearchParams(location.search).get("join");
+
+// Live updates: what other people in the home add shows up without reloading. Checks every 10 s while the page
+// is open and visible, and straight away when you come back to it; redraws only when something changed.
+let busy = false;
+async function refresh() {
+  if (busy || document.hidden || !G || !$("#join").hidden || !$("#setup").hidden) return;
+  busy = true;
+  try {
+    const list = await api("/api/split");
+    if (list.map((g) => g.id + g.name).join() !== groups.map((g) => g.id + g.name).join()) { await load(G.id); return; }
+    const g = await api("/api/split/groups/" + G.id), json = JSON.stringify(g);
+    if (json !== lastJson) draw(g);
+  } catch (_) { /* offline or signed out: try again next time */ }
+  finally { busy = false; }
+}
+setInterval(refresh, 10000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 load().then(() => { if (joinCode) showJoin(true, joinCode); }).catch((err) => toast(err.message, { kind: "bad" }));

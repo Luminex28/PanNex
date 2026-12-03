@@ -74,3 +74,10 @@ sf.addEventListener("submit", async (e) => {
   } catch (err) { toast(err.message, { kind: "bad" }); }
 });
 sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); });
+
+// Coming back to the app (e.g. after someone in your home added a shared bill): fetch the list again
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (Date.now() - hiddenAt > 15000 && !$("#root").classList.contains("editing")) load().catch(() => {});
+});

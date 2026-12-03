@@ -1129,3 +1129,11 @@ h1, h2, h3, .large-title, .greet { font-optical-sizing: auto; }
 .unusual summary .ut b, .goal-badge .txt b { font-weight: 600; font-size: 16px; }
 /* tiny numbers inside rings read better in the sans */
 .kpi .ring-mini b, .goal-badge .ring-mini b { font-family: var(--font); font-weight: 700; }
+
+/* ---- Google sign-in, profile photos (1.5.0) ---- */
+.g-wrap { display: flex; justify-content: center; margin-bottom: 12px; min-height: 44px; }
+.avatar img, .side-user .av img, .big-avatar img, .sp-av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.avatar:has(img), .side-user .av:has(img), .sp-av:has(img) { background: none; overflow: hidden; }
+.profile .big-avatar { overflow: hidden; }
+.photo-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+.sp-wait { font-size: 12.5px; color: var(--label2); text-align: right; max-width: 140px; line-height: 1.3; }

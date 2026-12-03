@@ -41,7 +41,8 @@ Try it as a judge: **Try the demo** → **Add → Import a bank or UPI statement
 | **Need / want and Fixed** for every category, built-in or your own | Plan page, New category form, `/api/plan` |
 | Recurring bills (posted once a month) | Plan page, `/api/recurring` |
 | **Split bills** for people living together: set up by number of people, equal split among whoever takes part, who-paid-what record, fewest repayments to settle up; your share is logged as a personal expense | `/split`, `/api/split/...`, `db.split_*` tables |
-| **Households**: invite each person with an 8-letter code (valid 7 days, works once); once they join with their own account anyone can add shared expenses and record repayments, each share lands in that person's own expenses, and nobody sees anyone else's income, personal expenses or budgets. The person who set it up manages people and can delete it; others can leave | `/split`, `/api/split/join`, `.../members/<id>/invite`, `.../leave` |
+| **Households**: invite each person with an 8-letter code (valid 7 days, works once); once they join with their own account anyone can add shared expenses, and a repayment is marked by the person who gets the money (or the owner); the page updates live every 10 s, each share lands in that person's own expenses, and nobody sees anyone else's income, personal expenses or budgets. The person who set it up manages people and can delete it; others can leave | `/split`, `/api/split/join`, `.../members/<id>/invite`, `.../leave` |
+| **Account recovery and photos**: forgot-password email (sent through Brevo or Resend over HTTPS, or SMTP), "Continue with Google" which also signs you back in to an account with the same Gmail, and a profile photo that only you and people in your shared homes can see | `/api/auth/forgot`, `/api/auth/google`, `/api/me/photo` |
 | New category straight from the Add page (keeps the typed amount) | Add page tile → `POST /api/categories` |
 | Edit an expense, export CSV | Expenses page, `PUT /api/expenses/<id>`, `/api/export.csv` |
 | What-if ("what if I cut Food by 15%?") | Insights page slider, chat, `/api/what-if` (numbers computed in code) |
@@ -67,8 +68,12 @@ Tests (no key needed): `python -m unittest discover -s tests -v`
   HTTP-only cookies, and API writes need an `X-BB` header (CSRF defence). Sign-in is rate-limited.
 - **Forgot password:** the sign-in page sends a one-time link (valid 30 minutes, only its hash is stored, a new request replaces the old link,
   and using it signs out every other device). The answer is identical whether or not the email has an account.
-  Emails need SMTP settings (`SMTP_HOST` etc. in `.env.example`; a Gmail app password or a free Brevo/Resend SMTP account works).
-  With no SMTP configured the link is written to the server log instead, which is enough for local testing.
+  Emails need a sender: on Render set `BREVO_API_KEY` and `MAIL_FROM` (a free Brevo account with your Gmail verified as
+  sender; Render's free plan blocks SMTP). `RESEND_API_KEY` or SMTP settings also work (see `.env.example`).
+  With none configured the link is written to the server log instead, which is enough for local testing.
+- **Continue with Google**: set `GOOGLE_CLIENT_ID` (an OAuth "Web application" client with your site as an authorised
+  JavaScript origin). Google's verified email signs you in to the account with that email, so it also recovers a
+  forgotten password; new emails get a new account. The desktop app doesn't show it.
 - Real accounts start empty with default budgets and a welcome screen; delete your account any time from **Plan > Account** (asks for your password).
 - Storage is SQLite by default. Upgrading from the pre-accounts prototype rebuilds the (dummy) database once.
 
@@ -121,5 +126,5 @@ statement.py  CSV/PDF/screenshot statement import and the sample UPI statement
 analytics.py  totals, alerts, projections, flags, health score            db.py         SQLite + dummy-data seeding
 templates/    base.html + one page per task: home, add (tap-to-add keypad), insights, expenses, assistant, budgets
 static/       style.css (Apple-style design system), common.js, one JS file per page
-tests/        133 automated tests
+tests/        137 automated tests
 ```

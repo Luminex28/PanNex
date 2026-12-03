@@ -1,4 +1,5 @@
 """AI-Powered Personal Finance & Budgeting Assistant — Flask app."""
+import base64
 import calendar
 import csv
 import functools
@@ -21,6 +22,7 @@ import ai
 import analytics
 import db
 import mailer
+import requests
 import statement
 
 try:  # optional: load .env locally
@@ -34,12 +36,14 @@ app = Flask(__name__)
 DESKTOP = os.getenv("FINNEX_DESKTOP") == "1"  # set by the Linux desktop app, which runs this server locally
 DESKTOP_CONFIG = os.getenv("FINNEX_CONFIG", "")  # desktop only: JSON file holding the user's own Gemini key
 _DESKTOP_TOKEN = os.environ.pop("FINNEX_TOKEN", "")  # per-launch secret; the desktop window sends it as a cookie
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()  # optional: "Continue with Google" on the website
 ASSET_V = str(int(time.time()))  # changes on every deploy/restart so browsers fetch fresh CSS and JS
 
 
 @app.context_processor
 def _asset_version():
-    return {"asset_v": ASSET_V, "desktop": DESKTOP, "can_reset": not DESKTOP or bool(os.getenv("SMTP_HOST"))}
+    return {"asset_v": ASSET_V, "desktop": DESKTOP, "can_reset": not DESKTOP or mailer.configured(),
+            "google_client_id": "" if DESKTOP else GOOGLE_CLIENT_ID}
 
 
 def _secret_key():
@@ -192,6 +196,11 @@ def _avatar_letter():
     return u["email"][0].upper() if u["email"] else ""
 
 
+def _avatar_photo():
+    u = g.user
+    return f"/api/me/photo?v={u['photo_at']}" if u and not u["is_guest"] and u.get("photo_at") else ""
+
+
 def _who():
     """(full name, first name, short line) for the sidebar badge and greetings."""
     u = g.user
@@ -204,7 +213,7 @@ def _who():
 def _page(name, template, title):
     full, first, sub = _who()
     return render_template(template, page=name, title=title, tabs=TABS, categories=db.user_categories(), category_meta=db.category_meta(),
-                           avatar=_avatar_letter(), ai_live=ai.gemini_enabled(), user_name=full, first_name=first, user_sub=sub)
+                           avatar=_avatar_letter(), avatar_photo=_avatar_photo(), ai_live=ai.gemini_enabled(), user_name=full, first_name=first, user_sub=sub)
 
 
 @app.get("/login")
@@ -292,7 +301,9 @@ _DUMMY_HASH = generate_password_hash("not-a-real-password")
 
 
 def _public_user(u):
-    return {"email": u["email"], "name": u.get("name") or "", "is_guest": bool(u["is_guest"]), "created_at": u["created_at"]}
+    return {"email": u["email"], "name": u.get("name") or "", "is_guest": bool(u["is_guest"]), "created_at": u["created_at"],
+            "has_password": bool(u.get("password_hash")), "google": bool(u.get("google_sub")),
+            "photo": f"/api/me/photo?v={u['photo_at']}" if u.get("photo_at") else None}
 
 
 def _clean_name(raw):
@@ -353,8 +364,10 @@ def api_signup():
 def api_login():
     email, password = _credentials()
     u = db.get_user_by_email(email) if email else None
-    ok = check_password_hash(u["password_hash"] if u else _DUMMY_HASH, password)  # same work either way
-    if not (u and ok):
+    ok = check_password_hash((u and u["password_hash"]) or _DUMMY_HASH, password)  # same work either way
+    if not (u and u["password_hash"] and ok):
+        if u and not u["password_hash"] and u.get("google_sub"):
+            return err("This account signs in with Google. Use “Continue with Google”, or set a password from Account.", 401)
         return err("Incorrect email or password.", 401)
     old_guest = g.user if g.user and g.user["is_guest"] and g.user["id"] != u["id"] else None
     _start_session(u["id"])
@@ -400,6 +413,54 @@ def api_reset_password():
     return jsonify({"ok": True})
 
 
+def _verify_google(credential):
+    """Check a Google Sign-In ID token with Google. Returns its claims, or None if it isn't valid for this app."""
+    try:
+        r = requests.get("https://oauth2.googleapis.com/tokeninfo", params={"id_token": credential}, timeout=8)
+        t = r.json() if r.ok else None
+    except (requests.RequestException, ValueError):
+        return None
+    if not t or t.get("aud") != GOOGLE_CLIENT_ID or t.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        return None
+    if str(t.get("email_verified")).lower() != "true" or not t.get("email") or not t.get("sub"):
+        return None
+    if int(t.get("exp", 0)) < time.time():
+        return None
+    return t
+
+
+@app.post("/api/auth/google")
+@auth_limited
+def api_google():
+    """Sign in (or sign up) with Google. An existing account with the same verified email is linked, which also
+    recovers an account whose password was forgotten."""
+    if not GOOGLE_CLIENT_ID or DESKTOP:
+        return err("Google sign-in isn't set up here.", 404)
+    claims = _verify_google(str((request.get_json(silent=True) or {}).get("credential") or ""))
+    if not claims:
+        return err("Google sign-in didn't work. Try again.", 401)
+    email = claims["email"].strip().lower()
+    u = db.get_user_by_google(claims["sub"]) or db.get_user_by_email(email)
+    created = False
+    if u:
+        if not u.get("google_sub"):
+            db.link_google(u["id"], claims["sub"])
+        user_id = u["id"]
+        if g.user and g.user["is_guest"] and g.user["id"] != user_id:
+            db.delete_user(g.user["id"])
+    else:
+        name, _ = _clean_name(claims.get("name") or email.split("@")[0])
+        if g.user and g.user["is_guest"]:  # keep the demo data, as with email sign-up
+            db.upgrade_guest(g.user["id"], email, None, name)
+            user_id = g.user["id"]
+        else:
+            user_id = db.create_user(email, None, name=name)
+        db.link_google(user_id, claims["sub"])
+        created = True
+    _start_session(user_id)
+    return jsonify({**_public_user(db.get_user(user_id)), "created": created}), 201 if created else 200
+
+
 @app.post("/api/auth/guest")
 @auth_limited
 def api_guest():
@@ -443,7 +504,7 @@ def api_change_password():
         return err("Create an account first to set a password.", 403)
     d = request.get_json(silent=True) or {}
     current, new = str(d.get("current") or ""), str(d.get("new") or "")
-    if not check_password_hash(g.user["password_hash"], current):
+    if g.user["password_hash"] and not check_password_hash(g.user["password_hash"], current):  # Google-only accounts set their first one
         return err("Your current password is incorrect.", 403)
     if not 8 <= len(new) <= 128:
         return err("New password must be 8 to 128 characters.")
@@ -455,12 +516,67 @@ def api_change_password():
 @app.delete("/api/me")
 def api_delete_me():
     if not g.user["is_guest"]:
-        password = str((request.get_json(silent=True) or {}).get("password") or "")
-        if not check_password_hash(g.user["password_hash"], password):
-            return err("Password is incorrect.", 403)
+        d = request.get_json(silent=True) or {}
+        if g.user["password_hash"]:
+            if not check_password_hash(g.user["password_hash"], str(d.get("password") or "")):
+                return err("Password is incorrect.", 403)
+        elif str(d.get("confirm") or "").strip().lower() != (g.user["email"] or ""):   # Google-only: type the email
+            return err("Type your email address to confirm.", 403)
     db.delete_user(g.user["id"])
     session.clear()
     return jsonify({"deleted": True})
+
+
+# ---------------- profile photo ----------------
+_PHOTO_TYPES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG", "image/webp": b"RIFF"}
+PHOTO_MAX = 200 * 1024
+
+
+@app.put("/api/me/photo")
+def api_set_photo():
+    """{"photo": "data:image/jpeg;base64,..."}: the page crops and shrinks it to 256 px before sending."""
+    if g.user["is_guest"]:
+        return err("Create an account to add a photo.", 403)
+    m = re.fullmatch(r"data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)", str((request.get_json(silent=True) or {}).get("photo") or ""))
+    if not m:
+        return err("Choose a JPG, PNG or WebP image.")
+    try:
+        raw = base64.b64decode(m.group(2), validate=True)
+    except ValueError:
+        return err("That image couldn't be read.")
+    if not raw.startswith(_PHOTO_TYPES[m.group(1)]) or (m.group(1) == "image/webp" and raw[8:12] != b"WEBP"):
+        return err("That file isn't the image it says it is.")
+    if len(raw) > PHOTO_MAX:
+        return err("That photo is too large. Try a smaller one.", 413)
+    db.set_photo(g.user["id"], m.group(1), base64.b64encode(raw).decode())
+    return jsonify(_public_user(db.get_user(g.user["id"])))
+
+
+@app.delete("/api/me/photo")
+def api_delete_photo():
+    db.set_photo(g.user["id"], None, None)
+    return jsonify(_public_user(db.get_user(g.user["id"])))
+
+
+def _photo_response(user_id):
+    p = db.get_photo(user_id) if user_id else None
+    if not p:
+        return err("No photo.", 404)
+    resp = Response(base64.b64decode(p["data"]), mimetype=p["mime"])
+    resp.headers["Cache-Control"] = "private, max-age=31536000, immutable"   # the URL changes with each new photo
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+@app.get("/api/me/photo")
+def api_my_photo():
+    return _photo_response(g.user["id"])
+
+
+@app.get("/api/split/groups/<int:gid>/members/<int:mid>/photo")
+def api_member_photo(gid, mid):
+    """Photos are visible only to people who share a household (split group) with that person."""
+    return _photo_response(db.split_member_account(gid, mid))
 
 
 @app.get("/sw.js")
@@ -967,6 +1083,9 @@ def api_split_settle(gid):
         return err("Pick who paid whom and enter an amount.")
     if frm not in ids or to not in ids or frm == to:
         return err("Pick two different people from the group.")
+    if not group["i_own"] and not any(m["id"] == to and m["is_me"] for m in group["members"]):
+        receiver = next(m["name"] for m in group["members"] if m["id"] == to)
+        return err(f"Only {receiver} (who gets the money) or the group's owner can mark this as paid.", 403)
     if not math.isfinite(amount) or not 0 < amount <= 10_000_000:
         return err("Amount must be between 0 and 1,00,00,000.")
     when = d.get("date") or db.today().isoformat()
@@ -979,7 +1098,7 @@ def api_split_settle(gid):
 @app.delete("/api/split/groups/<int:gid>/settlements/<int:sid>")
 def api_split_delete_settlement(gid, sid):
     if not db.delete_split_settlement(gid, sid):
-        return err("Payment not found.", 404)
+        return err("Payment not found, or you can't remove it (only the group's owner or the person paid can).", 404)
     group, e = _split_group_or_404(gid)
     return e or jsonify(_split_view(group))
 

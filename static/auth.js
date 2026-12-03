@@ -5,7 +5,7 @@ const next = (() => { const n = new URLSearchParams(location.search).get("next")
 const COPY = {
   login: ["Welcome back", "Sign in to see your budgets and spending.", "Sign in"],
   signup: ["Create your account", "Free. Just your name, email and a password.", "Create account"],
-  forgot: ["Reset your password", "We'll email you a link to choose a new one.", "Send reset link"],
+  forgot: ["Reset your password", window.GOOGLE_CLIENT_ID ? "We'll email you a link to choose a new one. If your account uses a Google email, you can also just continue with Google below." : "We'll email you a link to choose a new one.", "Send reset link"],
 };
 function setMode(m) {
   mode = m;
@@ -51,4 +51,20 @@ form.addEventListener("submit", async (e) => {
      { email: form.email.value, password: form.password.value, ...(mode === "signup" ? { name: form.name.value } : {}) });
 });
 $("#guest").onclick = () => go("/api/auth/guest");
+
+// "Continue with Google" (website only, when GOOGLE_CLIENT_ID is set). Google's verified email signs you in to the
+// account with that email, so it also recovers an account whose password you forgot.
+if (window.GOOGLE_CLIENT_ID) {
+  const s = document.createElement("script");
+  s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+  s.onload = () => {
+    google.accounts.id.initialize({ client_id: window.GOOGLE_CLIENT_ID, ux_mode: "popup",
+      callback: (r) => go("/api/auth/google", { credential: r.credential }) });
+    const w = Math.min(400, $("#g-wrap").parentElement.clientWidth);
+    $("#g-wrap").hidden = false;
+    google.accounts.id.renderButton($("#g-btn"), { type: "standard", theme: matchMedia("(prefers-color-scheme: dark)").matches ? "filled_black" : "outline",
+      size: "large", text: "continue_with", shape: "pill", width: w, logo_alignment: "center" });
+  };
+  document.head.appendChild(s);
+}
 setMode(mode);

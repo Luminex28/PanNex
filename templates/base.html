@@ -33,7 +33,7 @@
     <a class="side-link" href="/report"><svg aria-hidden="true"><use href="#i-print"/></svg><span>Monthly report</span></a>
   </nav>
   <a class="side-user" href="/account" {% if page == 'account' %}aria-current="page"{% endif %}>
-    <span class="av">{% if avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</span>
+    <span class="av">{% if avatar_photo %}<img src="{{ avatar_photo }}" alt="">{% elif avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</span>
     <span class="who"><b>{{ user_name }}</b><span>{{ user_sub }}</span></span>
     <svg class="ico" aria-hidden="true" style="color:var(--label2)"><use href="#i-chevron"/></svg>
   </a>
@@ -48,7 +48,7 @@
   </form>
   <span class="spacer"></span>
   <span class="pill top-pill {{ 'live' if ai_live else '' }}" title="{{ 'Gemini key detected' if ai_live else 'No GEMINI_API_KEY set: using built-in rules' }}">{{ 'AI on' if ai_live else 'AI off' }}</span>
-  <a class="avatar" href="/account" aria-label="Account" title="{{ user_name }}">{% if avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</a>
+  <a class="avatar" href="/account" aria-label="Account" title="{{ user_name }}">{% if avatar_photo %}<img src="{{ avatar_photo }}" alt="">{% elif avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</a>
 </header>
 {% endif %}
 <main>{% block content %}{% endblock %}</main>
@@ -64,7 +64,7 @@
 
 <div id="toast" role="status" aria-live="polite"><span class="dot"><svg class="ico"><use href="#i-check"/></svg></span><span class="msg"></span><button class="link-btn" hidden></button></div>
 
-<script>window.CATEGORIES = {{ categories|tojson }}; window.CATEGORY_META = {{ (category_meta or {})|tojson }}; window.AI_LIVE = {{ ai_live|tojson }}; window.DESKTOP = {{ desktop|tojson }}; window.CAN_RESET = {{ can_reset|tojson }};</script>
+<script>window.CATEGORIES = {{ categories|tojson }}; window.CATEGORY_META = {{ (category_meta or {})|tojson }}; window.AI_LIVE = {{ ai_live|tojson }}; window.DESKTOP = {{ desktop|tojson }}; window.CAN_RESET = {{ can_reset|tojson }}; window.GOOGLE_CLIENT_ID = {{ (google_client_id or '')|tojson }};</script>
 <script src="{{ url_for('static', filename='common.js', v=asset_v) }}"></script>
 {% block scripts %}{% endblock %}
 </body>

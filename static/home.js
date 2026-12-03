@@ -244,3 +244,10 @@ async function loadSavings() {
 }
 
 load().then((hasData) => { if (hasData) { loadPacingSplit(); loadBills(); loadSavings(); } });
+
+// Coming back to the app after a while: refresh the numbers (shared bills from your home may have arrived)
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (Date.now() - hiddenAt > 15000) load().then((hasData) => { if (hasData) { loadPacingSplit(); loadBills(); loadSavings(); } }).catch(() => {});
+});
