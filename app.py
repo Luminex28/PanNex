@@ -808,7 +808,64 @@ def api_split_group(gid):
 
 @app.delete("/api/split/groups/<int:gid>")
 def api_split_delete_group(gid):
+    group, e = _split_group_or_404(gid)
+    if e:
+        return e
+    if not group["i_own"]:
+        return err("Only the person who set up this group can delete it. You can leave it instead.", 403)
     return jsonify({"deleted": db.delete_split_group(gid)})
+
+
+# ---- households: invite people to join with their own account ----
+@app.post("/api/split/groups/<int:gid>/members/<int:mid>/invite")
+def api_split_invite(gid, mid):
+    """Owner only: a code for one person's place in the group. Whoever enters it is linked to that name."""
+    group, e = _split_group_or_404(gid)
+    if e:
+        return e
+    if not group["i_own"]:
+        return err("Only the person who set up this group can invite people.", 403)
+    m = next((m for m in group["members"] if m["id"] == mid), None)
+    if not m:
+        return err("Person not found.", 404)
+    if m["joined"]:
+        return err(f"{m['name']} has already joined.", 409)
+    code = db.create_split_invite(gid, mid)
+    return jsonify({"code": code, "days": db.INVITE_DAYS, "link": request.host_url.rstrip("/") + "/split?join=" + code,
+                    "group": _split_view(db.get_split_group(gid))}), 201
+
+
+@app.delete("/api/split/groups/<int:gid>/members/<int:mid>/invite")
+def api_split_cancel_invite(gid, mid):
+    group, e = _split_group_or_404(gid)
+    if e:
+        return e
+    if not group["i_own"]:
+        return err("Only the person who set up this group can manage invites.", 403)
+    db.cancel_split_invite(gid, mid)
+    return jsonify(_split_view(db.get_split_group(gid)))
+
+
+@app.post("/api/split/join")
+@rate_limited
+def api_split_join():
+    if g.user and g.user["is_guest"]:
+        return err("Create a free account first, so the group can reach you on any device. Your demo data comes with you.", 403)
+    gid, reason = db.join_split_group((request.get_json(silent=True) or {}).get("code"))
+    if reason:
+        return err(reason, 404 if "valid" in reason or "expired" in reason else 409)
+    return jsonify(_split_view(db.get_split_group(gid))), 201
+
+
+@app.post("/api/split/groups/<int:gid>/leave")
+def api_split_leave(gid):
+    group, e = _split_group_or_404(gid)
+    if e:
+        return e
+    if group["i_own"]:
+        return err("You set up this group, so you can't leave it. You can delete it instead.", 400)
+    db.leave_split_group(gid)
+    return jsonify({"left": True})
 
 
 @app.post("/api/split/groups/<int:gid>/members")
@@ -816,6 +873,8 @@ def api_split_add_member(gid):
     group, e = _split_group_or_404(gid)
     if e:
         return e
+    if not group["i_own"]:
+        return err("Only the person who set up this group can add people.", 403)
     name, e = _split_name((request.get_json(silent=True) or {}).get("name"))
     if e:
         return err(e)
@@ -832,6 +891,8 @@ def api_split_rename_member(gid, mid):
     group, e = _split_group_or_404(gid)
     if e:
         return e
+    if not group["i_own"] and not any(m["id"] == mid and m["is_me"] for m in group["members"]):
+        return err("You can only rename yourself.", 403)
     name, e = _split_name((request.get_json(silent=True) or {}).get("name"))
     if e:
         return err(e)
@@ -847,12 +908,14 @@ def api_split_delete_member(gid, mid):
     group, e = _split_group_or_404(gid)
     if e:
         return e
+    if not group["i_own"]:
+        return err("Only the person who set up this group can remove people.", 403)
     if len(group["members"]) <= 2:
         return err("A group needs at least 2 people.")
     if db.member_in_use(gid, mid):
         return err("This person is part of recorded expenses or payments. Delete those first.", 409)
     if not db.delete_split_member(gid, mid):
-        return err("You can't remove yourself from the group.", 400)
+        return err("You can't remove yourself, or someone who has joined with their own account (they can leave).", 400)
     return jsonify(_split_view(db.get_split_group(gid)))
 
 
@@ -885,7 +948,7 @@ def api_split_add_expense(gid):
 @app.delete("/api/split/groups/<int:gid>/expenses/<int:sid>")
 def api_split_delete_expense(gid, sid):
     if not db.delete_split_expense(gid, sid):
-        return err("Expense not found.", 404)
+        return err("Expense not found, or added by someone else (only they or the group's owner can delete it).", 404)
     group, e = _split_group_or_404(gid)
     return e or jsonify(_split_view(group))
 

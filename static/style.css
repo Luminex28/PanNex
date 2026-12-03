@@ -1089,6 +1089,29 @@ p, li, .subtitle { text-wrap: pretty; }
 .ck-note { color: var(--label2); font-style: italic; }
 #nw-row { grid-template-columns: 1fr; }
 
+/* ---------- Split: households (invite codes, joining, what you owe) ---------- */
+.sp-head-actions { display: flex; gap: 16px; align-items: center; }
+.head:has(.sp-head-actions) { flex-wrap: wrap; row-gap: 6px; }
+@media (max-width: 560px) { .head:has(.sp-head-actions) .titles { flex-basis: 100%; } }
+.sp-code { font: 600 18px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; text-transform: uppercase; }
+.sp-you { display: grid; gap: 4px; padding: 16px 20px; }
+.sp-you:empty { display: none; }
+.sp-you-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 16px; }
+.sp-you-h .ico { width: 20px; height: 20px; color: var(--blue); }
+.sp-you-h .muted { flex-basis: 100%; padding-left: 30px; }
+.sp-you-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 10px 0 2px 30px; border-top: 1px solid var(--sep); margin-top: 6px; }
+.sp-you-row > b { font: 600 20px/1.2 var(--head); font-variant-numeric: lining-nums tabular-nums; }
+.sp-you-row > b.neg { color: var(--ink); } .sp-you-row > b.pos { color: var(--green-ink); }
+.sp-person { flex-wrap: wrap; }
+.sp-code-box { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 4px 0 0 48px; padding: 10px 12px; border-radius: 10px; background: var(--gold-soft); font-size: 14px; }
+.sp-code-box > span:first-child { display: grid; gap: 2px; }
+.sp-code-box b { font: 700 16px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .1em; }
+.sp-code-box small { font-size: 12px; color: var(--label2); }
+.sp-code-actions { display: flex; align-items: center; gap: 10px; }
+.sp-x-gap { flex: none; width: 40px; }
+.sp-invite-note { padding: 8px 16px 0; }
+@media (max-width: 560px) { .sp-code-box { margin-left: 0; } .sp-you-row { padding-left: 0; } .sp-you-h .muted { padding-left: 0; } }
+
 /* ---------- Heritage type: Newsreader serif for headings and money figures ----------
    Newsreader has the ₹ sign and same-width digits, so amounts still line up.
    Inter stays for everything you read or tap; Manrope stays only for the wordmark. */

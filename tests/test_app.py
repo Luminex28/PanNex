@@ -1032,7 +1032,7 @@ class SplitBillTests(unittest.TestCase):
         other = new_client()
         self.assertEqual(other.get(f"/api/split/groups/{g['id']}").status_code, 404)
         self.assertEqual(other.post(f"/api/split/groups/{g['id']}/expenses", json={"amount": 5, "paid_by": 1, "members": [1]}).status_code, 404)
-        self.assertEqual(other.delete(f"/api/split/groups/{g['id']}").get_json()["deleted"], 0)
+        self.assertEqual(other.delete(f"/api/split/groups/{g['id']}").status_code, 404)
 
     def test_split_page_and_tab(self):
         html = self.c.get("/split").get_data(as_text=True)
@@ -1235,6 +1235,91 @@ class PlanFeedbackTests(unittest.TestCase):
     def test_assistant_answers_goal_questions_without_ai(self):
         a = self.c.post("/api/chat", json={"question": "What is my savings goal", "mode": "budget"}).get_json()["answer"]
         self.assertIn("Emergency fund", a)
+
+
+class HouseholdTests(unittest.TestCase):
+    """Households: people in one home join a split group with their own accounts."""
+    _n = 0
+
+    def _account(self, name):
+        HouseholdTests._n += 1
+        c = new_client(guest=False)
+        r = c.post("/api/auth/signup", json={"email": f"hh{HouseholdTests._n}@example.test", "password": "a-long-password-1", "name": name})
+        self.assertEqual(r.status_code, 201, r.get_json())
+        return c
+
+    def setUp(self):
+        self.owner, self.sis = self._account("Priya"), self._account("Meera")
+        self.owner.put("/api/income", json={"income": 90000})
+        self.sis.put("/api/income", json={"income": 40000})
+        self.g = self.owner.post("/api/split/groups", json={"name": "Home", "people": 2, "names": ["Priya", "Meera"]}).get_json()
+        self.me, self.her = self.g["members"][0]["id"], self.g["members"][1]["id"]
+
+    def _join(self):
+        code = self.owner.post(f"/api/split/groups/{self.g['id']}/members/{self.her}/invite").get_json()["code"]
+        r = self.sis.post("/api/split/join", json={"code": code.lower()})
+        self.assertEqual(r.status_code, 201, r.get_json())
+        return code
+
+    def test_join_and_both_can_add_expenses(self):
+        self._join()
+        view = self.sis.get(f"/api/split/groups/{self.g['id']}").get_json()
+        self.assertTrue(next(m for m in view["members"] if m["id"] == self.her)["is_me"])
+        self.assertFalse(view["i_own"])
+        r = self.sis.post(f"/api/split/groups/{self.g['id']}/expenses", json={"description": "Milk", "amount": 100, "date": db.today().isoformat(),
+                                                                             "paid_by": self.her, "members": [self.me, self.her]})
+        self.assertEqual(r.status_code, 201)
+        # each person's half lands in their own expenses
+        for c in (self.owner, self.sis):
+            self.assertTrue(any(e["description"].startswith("Milk") and e["amount"] == 50 for e in c.get("/api/expenses?limit=50").get_json()))
+        bal = {m["id"]: m["balance"] for m in self.owner.get(f"/api/split/groups/{self.g['id']}").get_json()["members"]}
+        self.assertEqual((bal[self.me], bal[self.her]), (-50, 50))
+
+    def test_members_never_see_each_others_money(self):
+        self._join()
+        view = json.dumps(self.sis.get(f"/api/split/groups/{self.g['id']}").get_json())
+        for secret in ("90000", "hh", "@example.test", "account_id", "income"):
+            self.assertNotIn(secret, view)
+        self.assertEqual(self.sis.get("/api/income").get_json()["income"], 40000)
+        self.owner.post("/api/expenses", json={"amount": 777, "category": "Shopping", "description": "private shoes"})
+        self.assertFalse(any(e["description"] == "private shoes" for e in self.sis.get("/api/expenses?limit=100").get_json()))
+
+    def test_permissions(self):
+        self._join()
+        gid = self.g["id"]
+        self.owner.post(f"/api/split/groups/{gid}/expenses", json={"description": "Rent", "amount": 2000, "date": db.today().isoformat(),
+                                                                  "paid_by": self.me, "members": [self.me, self.her]})
+        rent = self.sis.get(f"/api/split/groups/{gid}").get_json()["expenses"][0]
+        self.assertFalse(rent["can_delete"])
+        self.assertEqual(self.sis.delete(f"/api/split/groups/{gid}/expenses/{rent['id']}").status_code, 404)
+        self.assertEqual(self.sis.delete(f"/api/split/groups/{gid}").status_code, 403)
+        self.assertEqual(self.sis.post(f"/api/split/groups/{gid}/members", json={"name": "X"}).status_code, 403)
+        self.assertEqual(self.sis.put(f"/api/split/groups/{gid}/members/{self.me}", json={"name": "Boss"}).status_code, 403)
+        self.assertEqual(self.sis.put(f"/api/split/groups/{gid}/members/{self.her}", json={"name": "Meera D"}).status_code, 200)
+        # either of them can record a repayment
+        self.assertEqual(self.sis.post(f"/api/split/groups/{gid}/settlements", json={"from": self.her, "to": self.me, "amount": 1000}).status_code, 201)
+        # deleting the shared expense removes both personal halves
+        self.assertEqual(self.owner.delete(f"/api/split/groups/{gid}/expenses/{rent['id']}").status_code, 200)
+        self.assertFalse(any(e["description"].startswith("Rent (split") for e in self.sis.get("/api/expenses?limit=100").get_json()))
+
+    def test_codes_are_single_use_and_guests_must_sign_up(self):
+        code = self._join()
+        third = self._account("Anil")
+        self.assertEqual(third.post("/api/split/join", json={"code": code}).status_code, 404)
+        guest = new_client()
+        g2 = self.owner.post("/api/split/groups", json={"name": "Trip", "people": 2}).get_json()
+        c2 = self.owner.post(f"/api/split/groups/{g2['id']}/members/{g2['members'][1]['id']}/invite").get_json()["code"]
+        self.assertEqual(guest.post("/api/split/join", json={"code": c2}).status_code, 403)
+        self.assertEqual(self.owner.post("/api/split/join", json={"code": c2}).status_code, 409)   # already in it
+        self.assertEqual(third.get(f"/api/split/groups/{self.g['id']}").status_code, 404)        # strangers see nothing
+
+    def test_leave(self):
+        self._join()
+        self.assertEqual(self.owner.post(f"/api/split/groups/{self.g['id']}/leave").status_code, 400)
+        self.assertEqual(self.sis.post(f"/api/split/groups/{self.g['id']}/leave").status_code, 200)
+        self.assertEqual(self.sis.get(f"/api/split/groups/{self.g['id']}").status_code, 404)
+        names = [m["name"] for m in self.owner.get(f"/api/split/groups/{self.g['id']}").get_json()["members"]]
+        self.assertIn("Meera", names)
 
 if __name__ == "__main__":
     unittest.main()

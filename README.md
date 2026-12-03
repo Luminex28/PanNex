@@ -41,6 +41,7 @@ Try it as a judge: **Try the demo** → **Add → Import a bank or UPI statement
 | **Need / want and Fixed** for every category, built-in or your own | Plan page, New category form, `/api/plan` |
 | Recurring bills (posted once a month) | Plan page, `/api/recurring` |
 | **Split bills** for people living together: set up by number of people, equal split among whoever takes part, who-paid-what record, fewest repayments to settle up; your share is logged as a personal expense | `/split`, `/api/split/...`, `db.split_*` tables |
+| **Households**: invite each person with an 8-letter code (valid 7 days, works once); once they join with their own account anyone can add shared expenses and record repayments, each share lands in that person's own expenses, and nobody sees anyone else's income, personal expenses or budgets. The person who set it up manages people and can delete it; others can leave | `/split`, `/api/split/join`, `.../members/<id>/invite`, `.../leave` |
 | New category straight from the Add page (keeps the typed amount) | Add page tile → `POST /api/categories` |
 | Edit an expense, export CSV | Expenses page, `PUT /api/expenses/<id>`, `/api/export.csv` |
 | What-if ("what if I cut Food by 15%?") | Insights page slider, chat, `/api/what-if` (numbers computed in code) |
@@ -120,5 +121,5 @@ statement.py  CSV/PDF/screenshot statement import and the sample UPI statement
 analytics.py  totals, alerts, projections, flags, health score            db.py         SQLite + dummy-data seeding
 templates/    base.html + one page per task: home, add (tap-to-add keypad), insights, expenses, assistant, budgets
 static/       style.css (Apple-style design system), common.js, one JS file per page
-tests/        128 automated tests
+tests/        133 automated tests
 ```

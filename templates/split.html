@@ -4,11 +4,24 @@
 <header class="head">
   <div class="titles"><h1 class="large-title">Split bills</h1>
     <p class="subtitle" id="sub">Shared costs with the people you live with, split equally.</p></div>
-  <button class="link-btn" id="new-group-btn" hidden>New group</button>
+  <div class="sp-head-actions"><button class="link-btn" id="join-btn">Join with a code</button><button class="link-btn" id="new-group-btn" hidden>New group</button></div>
 </header>
 
 <div class="stack">
   <div class="chips" id="groups" role="group" aria-label="Your groups" hidden></div>
+
+  <!-- join someone else's household with the code they sent -->
+  <section class="card" id="join" hidden>
+    <div class="sp-setup-head">
+      <span class="sp-badge"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span>
+      <div><b style="font-size:19px">Join a household</b>
+        <p class="muted small">Enter the 8-letter code someone in your home sent you. You'll see the shared expenses and what you owe or are owed. They won't see your income, your own expenses or your budgets, and you won't see theirs.</p></div>
+    </div>
+    <form id="join-form" class="sp-form" autocomplete="off">
+      <div class="formrow"><input class="field sp-code" name="code" maxlength="12" placeholder="e.g. K7QM 4RTX" aria-label="Invite code" autocapitalize="characters" spellcheck="false" required>
+        <button class="btn primary">Join</button><button type="button" class="btn" id="join-cancel">Cancel</button></div>
+    </form>
+  </section>
 
   <!-- set up a group: just the number of people (names optional) -->
   <section class="card" id="setup" hidden>
@@ -29,10 +42,13 @@
       </div>
       <div><div class="muted small" style="margin-bottom:6px">Names (optional)</div><div class="sp-names" id="names"></div></div>
       <div class="sp-actions"><button class="btn primary">Create group</button><button type="button" class="btn" id="setup-cancel" hidden>Cancel</button></div>
+      <p class="muted small">After creating it you can invite each person to join with their own FinNex account, so anyone can add expenses. Or <button type="button" class="link-btn small" id="setup-join">join with a code</button> if someone already set one up.</p>
     </form>
   </section>
 
   <div id="group" hidden>
+    <section class="card sp-you" id="you-owe" aria-live="polite" aria-label="What you owe"></section>
+
     <section class="sp-stats" aria-label="Summary">
       <div class="card sp-stat"><span class="muted small">Total shared</span><b id="st-total">₹0</b><span class="muted small" id="st-count"></span></div>
       <div class="card sp-stat"><span class="muted small">Your share</span><b id="st-mine">₹0</b><span class="muted small">Logged in your expenses</span></div>
@@ -69,12 +85,14 @@
           <p class="muted small" style="padding:8px 16px 0">The fewest payments that clear everyone's balance. Tap “Paid” once the money changes hands.</p></section>
 
         <section><div class="section-title">Who paid how much</div><div class="list" id="people-list"></div>
+          <p class="muted small sp-invite-note" id="invite-note" hidden>Tap <b>Invite</b> to give someone a code. Once they join with their own account they can add expenses here too, and their share goes into their own expenses. Nobody sees anyone else's income or personal spending.</p>
           <form class="sp-addperson" id="person-form" autocomplete="off">
             <input class="field" name="name" maxlength="40" placeholder="Add a person" aria-label="New person's name" required>
             <button class="btn">Add</button>
           </form></section>
 
         <button class="link-btn small quiet-danger" id="delete-group" style="justify-self:start">Delete this group</button>
+        <button class="link-btn small quiet-danger" id="leave-group" style="justify-self:start" hidden>Leave this group</button>
       </div>
     </div>
   </div>
