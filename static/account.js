@@ -58,7 +58,12 @@ $("#pw-form").addEventListener("submit", async (e) => {
     load();
   } catch (err) { toast(err.message, { kind: "bad" }); }
 });
-load();
+load().then(() => {
+  if (new URLSearchParams(location.search).get("pw") !== "cleared") return;
+  history.replaceState(null, "", "/account");
+  toast("Google is now linked", { sub: "For safety the old password was removed and other devices were signed out. Set a new one below if you want one.", ms: 9000 });
+  $("#pw-sec").scrollIntoView({ block: "center" });
+});
 
 $("#name-form").addEventListener("submit", async (e) => {
   e.preventDefault();

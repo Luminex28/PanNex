@@ -51,7 +51,7 @@ fi
 
 copy_app() {  # copy_app <app dir>
   mkdir -p "$1"
-  cp "$REPO"/{app,ai,analytics,db,mailer,money,statement}.py server.py "$1/"
+  cp "$REPO"/{app,web,accounts,split_routes,ai,analytics,db,db_split,mailer,money,statement}.py server.py "$1/"
   cp -r "$REPO/templates" "$REPO/static" "$1/"
 }
 

@@ -121,10 +121,15 @@ never saved automatically. The local server only answers requests that carry a p
 
 ## Layout
 ```
-app.py        routes and page views     ai.py         Gemini + rule-based fallback, literacy, budget planner
-statement.py  CSV/PDF/screenshot statement import and the sample UPI statement
-analytics.py  totals, alerts, projections, flags, health score            db.py         SQLite + dummy-data seeding
-templates/    base.html + one page per task: home, add (tap-to-add keypad), insights, expenses, assistant, budgets
-static/       style.css (Apple-style design system), common.js, one JS file per page
-tests/        137 automated tests
+app.py          pages, expenses, plan, budgets, insights, AI and desktop routes
+accounts.py     sign-up, sign-in, password reset, Continue with Google, profile photos
+split_routes.py split bills and households (groups, invites, settle-up)
+web.py          shared helpers: error replies, rate limits, input checks
+db.py           SQLite / PostgreSQL layer, schema, demo data and per-user queries
+db_split.py     the database side of split bills and households
+ai.py           Gemini + rule-based fallback, literacy, budget planner
+analytics.py    totals, alerts, forecast, flags, health score, savings shares
+statement.py    CSV/PDF/screenshot statement import          mailer.py  reset emails (Brevo, Resend or SMTP)
+templates/      base.html + one page per task          static/  style.css, common.js, one JS file per page
+tests/          138 automated tests
 ```

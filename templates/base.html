@@ -37,7 +37,7 @@
     <span class="who"><b>{{ user_name }}</b><span>{{ user_sub }}</span></span>
     <svg class="ico" aria-hidden="true" style="color:var(--label2)"><use href="#i-chevron"/></svg>
   </a>
-  <p class="side-foot">General budgeting help only, not investment advice. Prototype uses dummy data.</p>
+  <p class="side-foot">{% if avatar %}General budgeting help only, not investment advice. Your records are private to your account.{% else %}Demo account with sample data, deleted when you sign out. General budgeting help only.{% endif %}</p>
 </aside>
 
 <header class="topbar">

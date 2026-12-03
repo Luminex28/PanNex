@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 import ai  # noqa: E402
 import analytics  # noqa: E402
 import app as app_module  # noqa: E402
+import accounts  # noqa: E402
 import db  # noqa: E402
 
 
@@ -382,7 +383,7 @@ class PasswordResetTests(unittest.TestCase):
 
     def request_link(self, email):
         sent = []
-        with mock.patch.object(app_module.mailer, "deliver", side_effect=lambda to, sub, body: sent.append((to, sub, body))):
+        with mock.patch.object(accounts.mailer, "deliver", side_effect=lambda to, sub, body: sent.append((to, sub, body))):
             r = new_client(guest=False).post("/api/auth/forgot", json={"email": email})
         self.assertEqual(r.status_code, 200)
         return r.get_json(), sent
@@ -1364,17 +1365,17 @@ class AccountRecoveryAndPhotoTests(unittest.TestCase):
 
     def test_google_sign_in_links_and_creates(self):
         claims = lambda email, sub: {"email": email, "sub": sub, "name": "Gita Rao", "email_verified": "true"}
-        with mock.patch.object(app_module, "GOOGLE_CLIENT_ID", "cid"):
+        with mock.patch.object(accounts, "GOOGLE_CLIENT_ID", "cid"):
             self.assertEqual(new_client(guest=False).post("/api/auth/google", json={"credential": "bad"}).status_code, 401)
             # existing account with the same email: Google recovers it (no password needed)
             self._account("gg1@example.test")
-            with mock.patch.object(app_module, "_verify_google", return_value=claims("gg1@example.test", "s1")):
+            with mock.patch.object(accounts, "_verify_google", return_value=claims("gg1@example.test", "s1")):
                 c = new_client(guest=False)
                 r = c.post("/api/auth/google", json={"credential": "x"})
                 self.assertEqual(r.status_code, 200)
                 self.assertTrue(c.get("/api/me").get_json()["google"])
             # new email: a Google-only account is made; password sign-in is refused, and they can set a password
-            with mock.patch.object(app_module, "_verify_google", return_value=claims("gg2@example.test", "s2")):
+            with mock.patch.object(accounts, "_verify_google", return_value=claims("gg2@example.test", "s2")):
                 c = new_client(guest=False)
                 self.assertEqual(c.post("/api/auth/google", json={"credential": "x"}).status_code, 201)
             me = c.get("/api/me").get_json()
@@ -1384,15 +1385,35 @@ class AccountRecoveryAndPhotoTests(unittest.TestCase):
             self.assertEqual(new_client(guest=False).post("/api/auth/login", json={"email": "gg2@example.test", "password": "new-password-9"}).status_code, 200)
         self.assertEqual(new_client(guest=False).post("/api/auth/google", json={"credential": "x"}).status_code, 404)   # not configured
 
+    def test_google_drops_a_password_nobody_proved(self):
+        """Someone registers the victim's email with their own password; the victim later uses Google."""
+        squatter = self._account("victim@example.test")
+        claims = {"email": "victim@example.test", "sub": "v1", "name": "Victim", "email_verified": "true"}
+        with mock.patch.object(accounts, "GOOGLE_CLIENT_ID", "cid"), mock.patch.object(accounts, "_verify_google", return_value=claims):
+            owner = new_client(guest=False)
+            r = owner.post("/api/auth/google", json={"credential": "x"})
+        self.assertTrue(r.get_json()["password_cleared"])
+        self.assertEqual(squatter.get("/api/me").status_code, 401)   # squatter's session is gone
+        self.assertEqual(new_client(guest=False).post("/api/auth/login", json={"email": "victim@example.test", "password": "a-long-password-1"}).status_code, 401)
+        self.assertEqual(owner.get("/api/me").status_code, 200)
+        # an account whose email was proven by a reset link keeps its password
+        self._account("proven@example.test")
+        uid_ = db.get_user_by_email("proven@example.test")["id"]
+        db.mark_email_verified(uid_)
+        claims2 = {**claims, "email": "proven@example.test", "sub": "p1"}
+        with mock.patch.object(accounts, "GOOGLE_CLIENT_ID", "cid"), mock.patch.object(accounts, "_verify_google", return_value=claims2):
+            self.assertFalse(new_client(guest=False).post("/api/auth/google", json={"credential": "x"}).get_json()["password_cleared"])
+        self.assertTrue(db.get_user(uid_)["password_hash"])
+
     def test_verify_google_checks_audience(self):
         good = {"aud": "cid", "iss": "accounts.google.com", "email": "a@b.c", "sub": "1", "email_verified": "true", "exp": "9999999999"}
         resp = mock.Mock(ok=True)
-        with mock.patch.object(app_module, "GOOGLE_CLIENT_ID", "cid"), mock.patch.object(app_module.requests, "get", return_value=resp):
+        with mock.patch.object(accounts, "GOOGLE_CLIENT_ID", "cid"), mock.patch.object(accounts.requests, "get", return_value=resp):
             resp.json.return_value = good
-            self.assertTrue(app_module._verify_google("t"))
+            self.assertTrue(accounts._verify_google("t"))
             for bad in ({"aud": "someone-else"}, {"email_verified": "false"}, {"exp": "1"}, {"iss": "evil.example"}):
                 resp.json.return_value = {**good, **bad}
-                self.assertIsNone(app_module._verify_google("t"))
+                self.assertIsNone(accounts._verify_google("t"))
 
     def test_reset_email_goes_through_brevo(self):
         import mailer

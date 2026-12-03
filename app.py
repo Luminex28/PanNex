@@ -1,9 +1,6 @@
 """AI-Powered Personal Finance & Budgeting Assistant — Flask app."""
-import base64
 import calendar
 import csv
-import functools
-import hashlib
 import hmac
 import io
 import json
@@ -13,30 +10,32 @@ import os
 import re
 import secrets
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 
 from flask import Flask, Response, g, jsonify, redirect, render_template, request, session
-from werkzeug.security import check_password_hash, generate_password_hash
 
-import ai
-import analytics
-import db
-import mailer
-import requests
-import statement
-
-try:  # optional: load .env locally
+try:  # optional: load .env locally (before the modules below read their settings)
     from dotenv import load_dotenv
     load_dotenv()
 except ImportError:
     pass
 
+# Local modules come after .env is loaded, because they read their settings when imported.
+import accounts  # noqa: E402  (sign-in, reset, Google, profile photos)
+import ai  # noqa: E402
+import analytics  # noqa: E402
+import db  # noqa: E402
+import mailer  # noqa: E402
+import split_routes  # noqa: E402  (split bills and households)
+import statement  # noqa: E402
+from accounts import GOOGLE_CLIENT_ID, _pw_version  # noqa: E402
+from web import DESKTOP, _clean_expense, _hits, _month_arg, err, rate_limited  # noqa: E402,F401  (_hits: used by tests)
+
+
 logging.basicConfig(level=logging.INFO)
 app = Flask(__name__)
-DESKTOP = os.getenv("FINNEX_DESKTOP") == "1"  # set by the Linux desktop app, which runs this server locally
 DESKTOP_CONFIG = os.getenv("FINNEX_CONFIG", "")  # desktop only: JSON file holding the user's own Gemini key
 _DESKTOP_TOKEN = os.environ.pop("FINNEX_TOKEN", "")  # per-launch secret; the desktop window sends it as a cookie
-GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()  # optional: "Continue with Google" on the website
 ASSET_V = str(int(time.time()))  # changes on every deploy/restart so browsers fetch fresh CSS and JS
 
 
@@ -63,37 +62,9 @@ app.config.update(SECRET_KEY=_secret_key(), SESSION_COOKIE_HTTPONLY=True, SESSIO
                   SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE") == "1", PERMANENT_SESSION_LIFETIME=timedelta(days=30),
                   MAX_CONTENT_LENGTH=statement.MAX_BYTES + 512 * 1024)
 db.init_db()
+app.register_blueprint(accounts.bp)
+app.register_blueprint(split_routes.bp)
 
-
-def err(msg, code=400):
-    return jsonify({"error": msg}), code
-
-
-_hits = {}
-
-
-def _limiter(env_name, default):
-    """Small in-memory rate limiter, keyed by signed-in user (or client IP) and endpoint."""
-    def deco(fn):
-        @functools.wraps(fn)
-        def wrapper(*a, **k):
-            limit = int(os.getenv(env_name, default))
-            who = f"u{g.user['id']}" if getattr(g, "user", None) else (
-                request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote_addr or "?")
-            now, key = time.monotonic(), (who, request.endpoint)
-            if len(_hits) > 5000:
-                _hits.clear()
-            recent = [t for t in _hits.get(key, []) if now - t < 60]
-            if len(recent) >= limit:
-                return err("Too many requests. Please slow down and try again in a minute.", 429)
-            _hits[key] = recent + [now]
-            return fn(*a, **k)
-        return wrapper
-    return deco
-
-
-rate_limited = _limiter("RATE_LIMIT_PER_MIN", 40)   # AI endpoints
-auth_limited = _limiter("AUTH_RATE_LIMIT_PER_MIN", 10)  # sign-in / sign-up / guest creation
 
 _PUBLIC_PREFIXES = ("/static/", "/api/auth/")
 _PUBLIC_PATHS = {"/login", "/reset", "/api/health", "/sw.js", "/manifest.webmanifest"}
@@ -132,39 +103,6 @@ def _gate():
 def _forget_user(_exc):
     db.clear_user()
     db.end_request()
-
-
-def _clean_expense(d, base=None):
-    """Validate an expense payload. Returns (values, error_response). `base` supplies defaults when editing."""
-    base = base or {}
-    try:
-        amount = float(d.get("amount", base.get("amount")))
-    except (TypeError, ValueError):
-        return None, err("Amount must be a number.")
-    if not math.isfinite(amount) or amount <= 0 or amount > 10_000_000:
-        return None, err("Amount must be between 0 and 1,00,00,000.")
-    cat = d.get("category", base.get("category"))
-    desc = str(d.get("description", base.get("description")) or "").strip()
-    if not desc and cat in db.user_categories():
-        desc = cat  # tap-to-add: amount + category is enough
-    if not desc:
-        return None, err("Description is required.")
-    when = d.get("date") or base.get("date") or db.today().isoformat()
-    if not _valid_date(when):
-        return None, err("Date must be YYYY-MM-DD and not in the future.")
-    return {"amount": amount, "description": desc, "category": cat, "date": when}, None
-
-
-def _valid_date(s):
-    try:
-        return date.fromisoformat(s) <= db.today()
-    except (TypeError, ValueError):
-        return False
-
-
-def _month_arg():
-    m = request.args.get("month")
-    return m if m is None or re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", m) else False
 
 
 def _log_result(amount, description, category, when, source):
@@ -293,290 +231,6 @@ def page_report():
                            top=s["categories"], goals=[_goal_view(x) for x in db.list_goals()],
                            prev_month=analytics.prev_month_key(lo),
                            next_month=None if s["is_current"] else analytics.month_key(lo + timedelta(days=32)))
-
-
-# ---------------- accounts ----------------
-_EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$")
-_DUMMY_HASH = generate_password_hash("not-a-real-password")
-
-
-def _public_user(u):
-    return {"email": u["email"], "name": u.get("name") or "", "is_guest": bool(u["is_guest"]), "created_at": u["created_at"],
-            "has_password": bool(u.get("password_hash")), "google": bool(u.get("google_sub")),
-            "photo": f"/api/me/photo?v={u['photo_at']}" if u.get("photo_at") else None}
-
-
-def _clean_name(raw):
-    """A display name: 1-60 characters, single spaces, no control characters. Returns (name, error)."""
-    name = re.sub(r"\s+", " ", str(raw or "")).strip()
-    name = "".join(ch for ch in name if ch.isprintable())
-    if not name:
-        return None, "Enter your name."
-    if len(name) > 60:
-        return None, "Keep your name to 60 characters."
-    return name, None
-
-
-def _pw_version(user):
-    """Changes whenever the password does, so a reset signs out every other device."""
-    return "guest" if user["is_guest"] else hashlib.sha256((user["password_hash"] or "").encode()).hexdigest()[:16]
-
-
-def _start_session(user_id):
-    session.clear()
-    session["uid"] = user_id
-    session["pv"] = _pw_version(db.get_user(user_id))
-    session.permanent = True
-
-
-def _credentials():
-    d = request.get_json(silent=True) or {}
-    email = str(d.get("email") or "").strip().lower()
-    password = str(d.get("password") or "")
-    return email, password
-
-
-@app.post("/api/auth/signup")
-@auth_limited
-def api_signup():
-    email, password = _credentials()
-    name, name_err = _clean_name((request.get_json(silent=True) or {}).get("name"))
-    if name_err:
-        return err(name_err)
-    if not _EMAIL.match(email):
-        return err("Enter a valid email address.")
-    if not 8 <= len(password) <= 128:
-        return err("Password must be 8 to 128 characters.")
-    if db.get_user_by_email(email):
-        return err("An account with this email already exists. Try signing in.", 409)
-    pw = generate_password_hash(password)
-    if g.user and g.user["is_guest"]:  # keep the guest's data: upgrade in place
-        db.upgrade_guest(g.user["id"], email, pw, name)
-        user_id = g.user["id"]
-    else:
-        user_id = db.create_user(email, pw, name=name)
-    _start_session(user_id)
-    return jsonify(_public_user(db.get_user(user_id))), 201
-
-
-@app.post("/api/auth/login")
-@auth_limited
-def api_login():
-    email, password = _credentials()
-    u = db.get_user_by_email(email) if email else None
-    ok = check_password_hash((u and u["password_hash"]) or _DUMMY_HASH, password)  # same work either way
-    if not (u and u["password_hash"] and ok):
-        if u and not u["password_hash"] and u.get("google_sub"):
-            return err("This account signs in with Google. Use “Continue with Google”, or set a password from Account.", 401)
-        return err("Incorrect email or password.", 401)
-    old_guest = g.user if g.user and g.user["is_guest"] and g.user["id"] != u["id"] else None
-    _start_session(u["id"])
-    if old_guest:
-        db.delete_user(old_guest["id"])
-    return jsonify(_public_user(u))
-
-
-RESET_MINUTES = 30
-_hash_token = lambda t: hashlib.sha256(t.encode()).hexdigest()  # only the hash is stored
-
-
-@app.post("/api/auth/forgot")
-@auth_limited
-def api_forgot():
-    """Always answers the same way, so it cannot be used to find out which emails have accounts."""
-    email, _ = _credentials()
-    u = db.get_user_by_email(email) if _EMAIL.match(email) else None
-    if u and not u["is_guest"]:
-        token = secrets.token_urlsafe(32)
-        expires = (datetime.now(timezone.utc) + timedelta(minutes=RESET_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
-        db.save_reset(u["id"], _hash_token(token), expires)
-        base = (os.getenv("PUBLIC_URL") or request.url_root).rstrip("/")
-        mailer.send(email, "Reset your FinNex password",
-                    f"Someone asked to reset the password for this FinNex account.\n\n"
-                    f"Open this link within {RESET_MINUTES} minutes to choose a new one:\n{base}/reset?token={token}\n\n"
-                    "If this was not you, ignore this email: your password stays the same.")
-    return jsonify({"ok": True, "message": "If that email has an account, we've sent a reset link."})
-
-
-@app.post("/api/auth/reset")
-@auth_limited
-def api_reset_password():
-    d = request.get_json(silent=True) or {}
-    password = str(d.get("password") or "")
-    if not 8 <= len(password) <= 128:
-        return err("Password must be 8 to 128 characters.")
-    row = db.find_reset(_hash_token(str(d.get("token") or "")))
-    if not row or row["expires_at"] < datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"):
-        return err("This reset link is invalid or has expired. Request a new one.", 400)
-    db.set_password(row["user_id"], generate_password_hash(password))  # also burns the link
-    session.clear()
-    return jsonify({"ok": True})
-
-
-def _verify_google(credential):
-    """Check a Google Sign-In ID token with Google. Returns its claims, or None if it isn't valid for this app."""
-    try:
-        r = requests.get("https://oauth2.googleapis.com/tokeninfo", params={"id_token": credential}, timeout=8)
-        t = r.json() if r.ok else None
-    except (requests.RequestException, ValueError):
-        return None
-    if not t or t.get("aud") != GOOGLE_CLIENT_ID or t.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
-        return None
-    if str(t.get("email_verified")).lower() != "true" or not t.get("email") or not t.get("sub"):
-        return None
-    if int(t.get("exp", 0)) < time.time():
-        return None
-    return t
-
-
-@app.post("/api/auth/google")
-@auth_limited
-def api_google():
-    """Sign in (or sign up) with Google. An existing account with the same verified email is linked, which also
-    recovers an account whose password was forgotten."""
-    if not GOOGLE_CLIENT_ID or DESKTOP:
-        return err("Google sign-in isn't set up here.", 404)
-    claims = _verify_google(str((request.get_json(silent=True) or {}).get("credential") or ""))
-    if not claims:
-        return err("Google sign-in didn't work. Try again.", 401)
-    email = claims["email"].strip().lower()
-    u = db.get_user_by_google(claims["sub"]) or db.get_user_by_email(email)
-    created = False
-    if u:
-        if not u.get("google_sub"):
-            db.link_google(u["id"], claims["sub"])
-        user_id = u["id"]
-        if g.user and g.user["is_guest"] and g.user["id"] != user_id:
-            db.delete_user(g.user["id"])
-    else:
-        name, _ = _clean_name(claims.get("name") or email.split("@")[0])
-        if g.user and g.user["is_guest"]:  # keep the demo data, as with email sign-up
-            db.upgrade_guest(g.user["id"], email, None, name)
-            user_id = g.user["id"]
-        else:
-            user_id = db.create_user(email, None, name=name)
-        db.link_google(user_id, claims["sub"])
-        created = True
-    _start_session(user_id)
-    return jsonify({**_public_user(db.get_user(user_id)), "created": created}), 201 if created else 200
-
-
-@app.post("/api/auth/guest")
-@auth_limited
-def api_guest():
-    """Try the app with sample data, no sign-up. Guest accounts are purged after 7 days."""
-    if g.user:
-        return jsonify(_public_user(g.user))
-    db.purge_old_guests()
-    user_id = db.create_user(is_guest=True)
-    _start_session(user_id)
-    return jsonify(_public_user(db.get_user(user_id))), 201
-
-
-@app.post("/api/auth/logout")
-def api_logout():
-    if g.user and g.user["is_guest"]:
-        db.delete_user(g.user["id"])  # nothing else can reach a guest account once the session is gone
-    session.clear()
-    return jsonify({"ok": True})
-
-
-@app.get("/api/me")
-def api_me():
-    return jsonify({**_public_user(g.user), "expense_count": db.count_expenses(), "custom_category_count": len(db.list_custom_categories())})
-
-
-@app.put("/api/me/name")
-def api_set_name():
-    if g.user["is_guest"]:
-        return err("Create an account to set your name.", 403)
-    name, e = _clean_name((request.get_json(silent=True) or {}).get("name"))
-    if e:
-        return err(e)
-    db.set_name(g.user["id"], name)
-    return jsonify(_public_user(db.get_user(g.user["id"])))
-
-
-@app.post("/api/me/password")
-@auth_limited
-def api_change_password():
-    if g.user["is_guest"]:
-        return err("Create an account first to set a password.", 403)
-    d = request.get_json(silent=True) or {}
-    current, new = str(d.get("current") or ""), str(d.get("new") or "")
-    if g.user["password_hash"] and not check_password_hash(g.user["password_hash"], current):  # Google-only accounts set their first one
-        return err("Your current password is incorrect.", 403)
-    if not 8 <= len(new) <= 128:
-        return err("New password must be 8 to 128 characters.")
-    db.set_password(g.user["id"], generate_password_hash(new))
-    _start_session(g.user["id"])  # other devices are signed out, this one stays in
-    return jsonify({"ok": True})
-
-
-@app.delete("/api/me")
-def api_delete_me():
-    if not g.user["is_guest"]:
-        d = request.get_json(silent=True) or {}
-        if g.user["password_hash"]:
-            if not check_password_hash(g.user["password_hash"], str(d.get("password") or "")):
-                return err("Password is incorrect.", 403)
-        elif str(d.get("confirm") or "").strip().lower() != (g.user["email"] or ""):   # Google-only: type the email
-            return err("Type your email address to confirm.", 403)
-    db.delete_user(g.user["id"])
-    session.clear()
-    return jsonify({"deleted": True})
-
-
-# ---------------- profile photo ----------------
-_PHOTO_TYPES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG", "image/webp": b"RIFF"}
-PHOTO_MAX = 200 * 1024
-
-
-@app.put("/api/me/photo")
-def api_set_photo():
-    """{"photo": "data:image/jpeg;base64,..."}: the page crops and shrinks it to 256 px before sending."""
-    if g.user["is_guest"]:
-        return err("Create an account to add a photo.", 403)
-    m = re.fullmatch(r"data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)", str((request.get_json(silent=True) or {}).get("photo") or ""))
-    if not m:
-        return err("Choose a JPG, PNG or WebP image.")
-    try:
-        raw = base64.b64decode(m.group(2), validate=True)
-    except ValueError:
-        return err("That image couldn't be read.")
-    if not raw.startswith(_PHOTO_TYPES[m.group(1)]) or (m.group(1) == "image/webp" and raw[8:12] != b"WEBP"):
-        return err("That file isn't the image it says it is.")
-    if len(raw) > PHOTO_MAX:
-        return err("That photo is too large. Try a smaller one.", 413)
-    db.set_photo(g.user["id"], m.group(1), base64.b64encode(raw).decode())
-    return jsonify(_public_user(db.get_user(g.user["id"])))
-
-
-@app.delete("/api/me/photo")
-def api_delete_photo():
-    db.set_photo(g.user["id"], None, None)
-    return jsonify(_public_user(db.get_user(g.user["id"])))
-
-
-def _photo_response(user_id):
-    p = db.get_photo(user_id) if user_id else None
-    if not p:
-        return err("No photo.", 404)
-    resp = Response(base64.b64decode(p["data"]), mimetype=p["mime"])
-    resp.headers["Cache-Control"] = "private, max-age=31536000, immutable"   # the URL changes with each new photo
-    resp.headers["X-Content-Type-Options"] = "nosniff"
-    return resp
-
-
-@app.get("/api/me/photo")
-def api_my_photo():
-    return _photo_response(g.user["id"])
-
-
-@app.get("/api/split/groups/<int:gid>/members/<int:mid>/photo")
-def api_member_photo(gid, mid):
-    """Photos are visible only to people who share a household (split group) with that person."""
-    return _photo_response(db.split_member_account(gid, mid))
 
 
 @app.get("/sw.js")
@@ -828,279 +482,6 @@ def api_delete_category(name):
     if not db.delete_category(name):
         return err("Custom category not found.", 404)
     return jsonify({"deleted": name, "moved_to": "Other"})
-
-
-# ---------------- split bills ----------------
-def _split_name(raw, what="Name", limit=40):
-    name = "".join(ch for ch in re.sub(r"\s+", " ", str(raw or "")).strip() if ch.isprintable())
-    if not name:
-        return None, f"{what} is required."
-    if len(name) > limit:
-        return None, f"{what} must be at most {limit} characters."
-    return name, None
-
-
-def _settle_up(net):
-    """Fewest payments that clear every balance: largest debtor pays largest creditor, repeat. net: {member_id: paise}."""
-    debt = sorted([[-v, m] for m, v in net.items() if v < 0], reverse=True)
-    cred = sorted([[v, m] for m, v in net.items() if v > 0], reverse=True)
-    out, i, j = [], 0, 0
-    while i < len(debt) and j < len(cred):
-        pay = min(debt[i][0], cred[j][0])
-        out.append({"from": debt[i][1], "to": cred[j][1], "amount": pay / 100})
-        debt[i][0] -= pay
-        cred[j][0] -= pay
-        i += debt[i][0] == 0
-        j += cred[j][0] == 0
-    return out
-
-
-def _split_view(group):
-    """Everything the Split page shows for one group: records, who paid what, each person's share and balance."""
-    gid = group["id"]
-    expenses, settlements = db.list_split_expenses(gid), db.list_split_settlements(gid)
-    members = {m["id"]: {**m, "paid": 0, "share": 0, "sent": 0, "received": 0} for m in group["members"]}
-    for e in expenses:
-        if e["paid_by"] in members:
-            members[e["paid_by"]]["paid"] += round(e["amount"] * 100)
-        for mid, share in e["shares"].items():
-            if mid in members:
-                members[mid]["share"] += round(share * 100)
-        e["shares"] = {str(k): v for k, v in e["shares"].items()}
-    for s in settlements:
-        if s["from_member"] in members:
-            members[s["from_member"]]["sent"] += round(s["amount"] * 100)
-        if s["to_member"] in members:
-            members[s["to_member"]]["received"] += round(s["amount"] * 100)
-    net = {mid: m["paid"] - m["share"] + m["sent"] - m["received"] for mid, m in members.items()}
-    for mid, m in members.items():
-        m.update(paid=m["paid"] / 100, share=m["share"] / 100, sent=m["sent"] / 100, received=m["received"] / 100, balance=net[mid] / 100)
-    return {**group, "members": list(members.values()), "expenses": expenses, "settlements": settlements,
-            "settle_up": _settle_up(net), "total": round(sum(e["amount"] for e in expenses), 2)}
-
-
-def _split_group_or_404(gid):
-    group = db.get_split_group(gid)
-    return (group, None) if group else (None, err("Group not found.", 404))
-
-
-@app.get("/api/split")
-def api_split_groups():
-    return jsonify(db.list_split_groups())
-
-
-@app.post("/api/split/groups")
-def api_split_add_group():
-    """{"name": "Flat 302", "people": 4, "names": ["You", "Rahul", ...]}: names are optional and padded with Person 2, 3..."""
-    d = request.get_json(silent=True) or {}
-    name, e = _split_name(d.get("name") or "Our home", "Group name")
-    if e:
-        return err(e)
-    try:
-        people = int(d.get("people"))
-    except (TypeError, ValueError):
-        return err("Number of people must be a whole number.")
-    if not 2 <= people <= db.MAX_SPLIT_MEMBERS:
-        return err(f"A group needs 2 to {db.MAX_SPLIT_MEMBERS} people.")
-    raw = d.get("names") if isinstance(d.get("names"), list) else []
-    names = []
-    for i in range(people):
-        given = str(raw[i]).strip() if i < len(raw) and raw[i] is not None else ""
-        n, e = _split_name(given or ("You" if i == 0 else f"Person {i + 1}"))
-        if e:
-            return err(e)
-        names.append(n)
-    if len({n.casefold() for n in names}) != len(names):
-        return err("Give each person a different name.")
-    gid = db.add_split_group(name, names)
-    return jsonify(_split_view(db.get_split_group(gid))), 201
-
-
-@app.get("/api/split/groups/<int:gid>")
-def api_split_group(gid):
-    group, e = _split_group_or_404(gid)
-    return e or jsonify(_split_view(group))
-
-
-@app.delete("/api/split/groups/<int:gid>")
-def api_split_delete_group(gid):
-    group, e = _split_group_or_404(gid)
-    if e:
-        return e
-    if not group["i_own"]:
-        return err("Only the person who set up this group can delete it. You can leave it instead.", 403)
-    return jsonify({"deleted": db.delete_split_group(gid)})
-
-
-# ---- households: invite people to join with their own account ----
-@app.post("/api/split/groups/<int:gid>/members/<int:mid>/invite")
-def api_split_invite(gid, mid):
-    """Owner only: a code for one person's place in the group. Whoever enters it is linked to that name."""
-    group, e = _split_group_or_404(gid)
-    if e:
-        return e
-    if not group["i_own"]:
-        return err("Only the person who set up this group can invite people.", 403)
-    m = next((m for m in group["members"] if m["id"] == mid), None)
-    if not m:
-        return err("Person not found.", 404)
-    if m["joined"]:
-        return err(f"{m['name']} has already joined.", 409)
-    code = db.create_split_invite(gid, mid)
-    return jsonify({"code": code, "days": db.INVITE_DAYS, "link": request.host_url.rstrip("/") + "/split?join=" + code,
-                    "group": _split_view(db.get_split_group(gid))}), 201
-
-
-@app.delete("/api/split/groups/<int:gid>/members/<int:mid>/invite")
-def api_split_cancel_invite(gid, mid):
-    group, e = _split_group_or_404(gid)
-    if e:
-        return e
-    if not group["i_own"]:
-        return err("Only the person who set up this group can manage invites.", 403)
-    db.cancel_split_invite(gid, mid)
-    return jsonify(_split_view(db.get_split_group(gid)))
-
-
-@app.post("/api/split/join")
-@rate_limited
-def api_split_join():
-    if g.user and g.user["is_guest"]:
-        return err("Create a free account first, so the group can reach you on any device. Your demo data comes with you.", 403)
-    gid, reason = db.join_split_group((request.get_json(silent=True) or {}).get("code"))
-    if reason:
-        return err(reason, 404 if "valid" in reason or "expired" in reason else 409)
-    return jsonify(_split_view(db.get_split_group(gid))), 201
-
-
-@app.post("/api/split/groups/<int:gid>/leave")
-def api_split_leave(gid):
-    group, e = _split_group_or_404(gid)
-    if e:
-        return e
-    if group["i_own"]:
-        return err("You set up this group, so you can't leave it. You can delete it instead.", 400)
-    db.leave_split_group(gid)
-    return jsonify({"left": True})
-
-
-@app.post("/api/split/groups/<int:gid>/members")
-def api_split_add_member(gid):
-    group, e = _split_group_or_404(gid)
-    if e:
-        return e
-    if not group["i_own"]:
-        return err("Only the person who set up this group can add people.", 403)
-    name, e = _split_name((request.get_json(silent=True) or {}).get("name"))
-    if e:
-        return err(e)
-    if len(group["members"]) >= db.MAX_SPLIT_MEMBERS:
-        return err(f"A group can have up to {db.MAX_SPLIT_MEMBERS} people.")
-    if name.casefold() in {m["name"].casefold() for m in group["members"]}:
-        return err("Someone in this group already has that name.", 409)
-    db.add_split_member(gid, name)
-    return jsonify(_split_view(db.get_split_group(gid))), 201
-
-
-@app.put("/api/split/groups/<int:gid>/members/<int:mid>")
-def api_split_rename_member(gid, mid):
-    group, e = _split_group_or_404(gid)
-    if e:
-        return e
-    if not group["i_own"] and not any(m["id"] == mid and m["is_me"] for m in group["members"]):
-        return err("You can only rename yourself.", 403)
-    name, e = _split_name((request.get_json(silent=True) or {}).get("name"))
-    if e:
-        return err(e)
-    if name.casefold() in {m["name"].casefold() for m in group["members"] if m["id"] != mid}:
-        return err("Someone in this group already has that name.", 409)
-    if not db.rename_split_member(gid, mid, name):
-        return err("Person not found.", 404)
-    return jsonify(_split_view(db.get_split_group(gid)))
-
-
-@app.delete("/api/split/groups/<int:gid>/members/<int:mid>")
-def api_split_delete_member(gid, mid):
-    group, e = _split_group_or_404(gid)
-    if e:
-        return e
-    if not group["i_own"]:
-        return err("Only the person who set up this group can remove people.", 403)
-    if len(group["members"]) <= 2:
-        return err("A group needs at least 2 people.")
-    if db.member_in_use(gid, mid):
-        return err("This person is part of recorded expenses or payments. Delete those first.", 409)
-    if not db.delete_split_member(gid, mid):
-        return err("You can't remove yourself, or someone who has joined with their own account (they can leave).", 400)
-    return jsonify(_split_view(db.get_split_group(gid)))
-
-
-@app.post("/api/split/groups/<int:gid>/expenses")
-def api_split_add_expense(gid):
-    """{"description", "amount", "category", "date", "paid_by": member id, "members": [member ids taking part]}."""
-    group, e = _split_group_or_404(gid)
-    if e:
-        return e
-    d = request.get_json(silent=True) or {}
-    v, e = _clean_expense({**d, "category": d.get("category") or "Other"})
-    if e:
-        return e
-    if not d.get("category") or v["category"] not in db.user_categories():   # "Auto": pick it from the description
-        v["category"] = ai.categorize_rules(v["description"]) if v["description"] else "Other"
-    ids = {m["id"] for m in group["members"]}
-    try:
-        paid_by = int(d.get("paid_by"))
-        members = sorted({int(x) for x in (d.get("members") or [])})
-    except (TypeError, ValueError):
-        return err("Pick who paid and who is sharing.")
-    if paid_by not in ids:
-        return err("Pick who paid from the group.")
-    if not members or not set(members) <= ids:
-        return err("Pick at least one person sharing this expense.")
-    db.add_split_expense(gid, v["description"], v["amount"], v["category"], v["date"], paid_by, members)
-    return jsonify(_split_view(db.get_split_group(gid))), 201
-
-
-@app.delete("/api/split/groups/<int:gid>/expenses/<int:sid>")
-def api_split_delete_expense(gid, sid):
-    if not db.delete_split_expense(gid, sid):
-        return err("Expense not found, or added by someone else (only they or the group's owner can delete it).", 404)
-    group, e = _split_group_or_404(gid)
-    return e or jsonify(_split_view(group))
-
-
-@app.post("/api/split/groups/<int:gid>/settlements")
-def api_split_settle(gid):
-    """Record a repayment: {"from": member id, "to": member id, "amount", "date"}."""
-    group, e = _split_group_or_404(gid)
-    if e:
-        return e
-    d = request.get_json(silent=True) or {}
-    ids = {m["id"] for m in group["members"]}
-    try:
-        frm, to, amount = int(d.get("from")), int(d.get("to")), float(d.get("amount"))
-    except (TypeError, ValueError):
-        return err("Pick who paid whom and enter an amount.")
-    if frm not in ids or to not in ids or frm == to:
-        return err("Pick two different people from the group.")
-    if not group["i_own"] and not any(m["id"] == to and m["is_me"] for m in group["members"]):
-        receiver = next(m["name"] for m in group["members"] if m["id"] == to)
-        return err(f"Only {receiver} (who gets the money) or the group's owner can mark this as paid.", 403)
-    if not math.isfinite(amount) or not 0 < amount <= 10_000_000:
-        return err("Amount must be between 0 and 1,00,00,000.")
-    when = d.get("date") or db.today().isoformat()
-    if not _valid_date(when):
-        return err("Date must be YYYY-MM-DD and not in the future.")
-    db.add_split_settlement(gid, frm, to, round(amount, 2), when)
-    return jsonify(_split_view(group)), 201
-
-
-@app.delete("/api/split/groups/<int:gid>/settlements/<int:sid>")
-def api_split_delete_settlement(gid, sid):
-    if not db.delete_split_settlement(gid, sid):
-        return err("Payment not found, or you can't remove it (only the group's owner or the person paid can).", 404)
-    group, e = _split_group_or_404(gid)
-    return e or jsonify(_split_view(group))
 
 
 # ---------------- budgets ----------------
