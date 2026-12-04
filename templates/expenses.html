@@ -2,8 +2,7 @@
 {% block content %}
 <header class="head">
   <div class="titles"><h1 class="large-title">Expenses</h1><p class="subtitle" id="sub"></p></div>
-  <a class="link-btn" id="export" href="/api/export.csv" download>Export</a>
-  <button class="link-btn" id="edit" style="margin-left:14px">Edit</button>
+  <div class="head-links"><a class="link-btn" href="/import">Import</a><a class="link-btn" id="export" href="/api/export.csv" download>Export</a><button class="link-btn" id="edit">Edit</button></div>
 </header>
 <div class="stack" id="root">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">

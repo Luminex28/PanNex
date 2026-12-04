@@ -3,15 +3,15 @@
 {% macro i(name) %}<svg class="ico" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
 <header class="head plan-head">
   <a href="/" class="back" aria-label="Back to dashboard">{{ i('arrow-right') }}</a>
-  <div class="titles"><h1 class="large-title">Plan</h1><p class="subtitle">Your savings, goals, budgets and bills.</p></div>
+  <div class="titles"><h1 class="large-title">Plan</h1></div>
 </header>
 <div class="stack">
   <section id="money" aria-labelledby="money-title">
     <div class="section-title" id="money-title">Monthly money</div>
     <div class="card money-card">
       <div class="money-grid">
-        <label class="money-f"><span class="k">Monthly income</span><span class="money-in"><span aria-hidden="true">₹</span><input id="m-income" type="text" inputmode="numeric" placeholder="Take-home pay" autocomplete="off"></span><small>What reaches your account each month</small></label>
-        <label class="money-f"><span class="k">Spending cap</span><span class="money-in"><span aria-hidden="true">₹</span><input id="m-cap" type="text" inputmode="numeric" placeholder="Most you'll spend" autocomplete="off"></span><small>All category limits add up to this</small></label>
+        <label class="money-f"><span class="k">Monthly income</span><span class="money-in"><span aria-hidden="true">₹</span><input id="m-income" type="text" inputmode="numeric" placeholder="Take-home pay" autocomplete="off"></span></label>
+        <label class="money-f"><span class="k">Spending cap</span><span class="money-in"><span aria-hidden="true">₹</span><input id="m-cap" type="text" inputmode="numeric" placeholder="Most you'll spend" autocomplete="off"></span></label>
         <div class="money-f money-save"><span class="k">Left to save</span><b id="m-save">–</b><small id="m-save-s">Income minus the cap</small></div>
       </div>
       <div class="money-fit" id="m-fit" hidden></div>
@@ -39,13 +39,12 @@
           <input class="field" name="deadline" type="date" aria-label="Target date (optional)">
           <button class="btn primary full">Add goal</button>
         </div>
-        <p class="muted small" style="margin-top:8px">Tip: on the Add page you can also type “save 10000 by March”.</p>
-      </form>
+              </form>
     </details></section>
 
   <section aria-labelledby="limits-title"><div class="section-title" id="limits-title">Monthly limit per category <span id="total"></span></div>
     <details class="card sg-card" id="suggest-card">
-      <summary><span class="sg-ic">{{ i('sparkles') }}</span><span class="sg-t"><b>Suggest my limits</b><span class="muted small">From your income and your last 2–3 months, with a reason for each.</span></span>{{ i('chevron-down') }}</summary>
+      <summary><span class="sg-ic">{{ i('sparkles') }}</span><span class="sg-t"><b>Suggest my limits</b></span>{{ i('chevron-down') }}</summary>
       <div class="formrow" style="margin-top:14px;align-items:center">
         <button class="btn primary" id="suggest">{{ i('sparkles') }} Suggest my budget</button>
       </div>
@@ -59,7 +58,7 @@
       </div>
     </details>
     <div class="list" id="rows" style="margin-top:12px"></div>
-    <p class="muted small" style="padding:8px 16px">Changes save automatically. Tap <b>Need</b>/<b>Want</b> to switch how a category counts. Mark rent, bills and other set amounts as <b>Fixed</b>: they count once at their limit and are never projected from your daily pace.</p></section>
+    <p class="hint-line">Saves as you type. <b>Fixed</b> is for rent and bills.</p></section>
 
   <section aria-labelledby="rec-title"><div class="section-title" id="rec-title">Recurring bills</div>
     <div class="list" id="recurring"></div>
@@ -73,8 +72,7 @@
           <select class="field full" name="category" aria-label="Category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select>
           <button class="btn primary full">Add recurring bill</button>
         </div>
-        <p class="muted small" style="margin-top:8px">Posted automatically once a month. If the day has passed this month it starts next month.</p>
-      </form>
+              </form>
     </details></section>
 
   <section aria-labelledby="cats-title"><div class="section-title" id="cats-title">Your own categories</div>
@@ -93,12 +91,9 @@
         <div><div class="muted small" style="margin-bottom:6px">Icon</div><div class="pick-grid" id="icon-grid"></div></div>
         <div><div class="muted small" style="margin-bottom:6px">Colour in charts</div><div class="swatches" id="color-grid"></div></div>
         <button class="btn primary">Add category</button>
-        <p class="muted small">It appears on the Add page, in charts, filters and budgets. Deleting one moves its expenses to Other.</p>
-      </form>
+              </form>
     </details></section>
 
-  <section><div class="list">
-    <a class="li" href="/account" style="color:inherit"><span class="txt"><span class="t">Account settings</span><span class="s">Profile, password, export, sign out</span></span><span class="muted">›</span></a></div></section>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='budgets.js', v=asset_v) }}"></script>{% endblock %}

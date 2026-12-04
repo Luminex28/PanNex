@@ -22,7 +22,7 @@
 {% set nav_icons = {'home': 'i-home', 'insights': 'i-chart', 'add': 'i-plus', 'expenses': 'i-list', 'assistant': 'i-chat'} %}
 {% if tabs %}
 <aside class="sidebar" aria-label="Sidebar">
-  <a class="logo" href="/">{% include "_logo.html" %}<span><span class="logo-word">Fin<span class="nex">Nex</span></span><span class="logo-sub">Money, made clear</span></span></a>
+  <a class="logo" href="/">{% include "_logo.html" %}<span><span class="logo-word">Fin<span class="nex">Nex</span></span></span></a>
   <nav class="side-nav" aria-label="Main">
     {% for key, href, label, icon in tabs %}
     <a class="side-link" href="{{ href }}" {% if key == page %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#{{ icon }}"/></svg><span>{{ {'add': 'Add expense', 'split': 'Split bills'}.get(key, label) }}</span></a>
@@ -37,7 +37,6 @@
     <span class="who"><b>{{ user_name }}</b><span>{{ user_sub }}</span></span>
     <svg class="ico" aria-hidden="true" style="color:var(--label2)"><use href="#i-chevron"/></svg>
   </a>
-  <p class="side-foot">{% if avatar %}General budgeting help only, not investment advice. Your records are private to your account.{% else %}Demo account with sample data, deleted when you sign out. General budgeting help only.{% endif %}</p>
 </aside>
 
 <header class="topbar">

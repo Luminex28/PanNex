@@ -6,7 +6,6 @@
   <div>
     <h1 class="greet"><span id="greet" data-name="{{ first_name }}">Hello{{ ', ' ~ first_name if first_name }}</span>
       <span class="date-pill">{{ i('calendar') }}<span id="today"></span></span></h1>
-    <p class="subtitle">Here is your money at a glance today.</p>
   </div>
   <div class="head-actions">
     <a class="btn" href="/budgets">{{ i('target') }}<span>Plan</span></a>
@@ -17,14 +16,12 @@
 <section class="card empty-state" id="welcome" hidden>
   <div class="big-icon">{{ i('smile') }}</div>
   <h2>Welcome to FinNex{{ ', ' ~ first_name if first_name }}</h2>
-  <p class="muted">Three quick steps to see where your money goes.</p>
   <ol class="steps">
     <li class="income-step" id="income-step"><span id="step1-badge">1</span><div><b>Enter your monthly income</b><br>
-      <span class="muted small">We divide it for you: 50% needs, 30% wants, 20% savings.</span>
       <div class="income-row"><input class="field" id="ob-income" type="number" inputmode="numeric" min="1000" step="500" placeholder="Monthly take-home ₹" aria-label="Monthly take-home income"></div>
       <div id="ob-split" hidden></div></div></li>
-    <li><span>2</span><div><b>Add your first expense</b><br><span class="muted small">Enter an amount, then tap a category.</span></div><a class="btn small primary" href="/add">Add</a></li>
-    <li><span>3</span><div><b>Or import a statement</b><br><span class="muted small">Bank or UPI CSV, PDF or screenshot.</span></div><a class="btn small" href="/import">Import</a></li>
+    <li><span>2</span><div><b>Add your first expense</b></div><a class="btn small primary" href="/add">Add</a></li>
+    <li><span>3</span><div><b>Or import a statement</b></div><a class="btn small" href="/import">Import</a></li>
   </ol>
 </section>
 
@@ -34,7 +31,6 @@
       <div class="kh">{{ i('wallet') }}<span>Balance</span><span class="badge" id="k1-badge"></span></div>
       <div class="kv" id="k1-v">…</div>
       <div class="ks" id="k1-s"></div>
-      <div class="kf"><span id="k1-f1"></span><b id="k1-f2"></b></div>
     </a>
     <div class="card kpi">
       <div class="kh">{{ i('arrow-up-right') }}<span>Expenses</span><span class="badge" id="k2-badge" hidden></span></div>
@@ -46,7 +42,6 @@
       <div class="kh">{{ i('piggy') }}<span>Savings</span><span class="badge" id="k3-badge"></span></div>
       <div class="kv" id="k3-v">…</div>
       <div class="ks" id="k3-s"></div>
-      <div class="kf"><span id="k3-f1">Goals</span><b id="k3-f"></b></div>
     </a>
   </section>
 
@@ -54,17 +49,16 @@
     <div class="dash-col">
       <section class="card c-chart" aria-label="Spending pace">
         <div class="card-h">
-          <div><h2>Spending pace</h2><p>Day-to-day spending against your daily budget</p></div>
+          <div><h2>Spending pace</h2></div>
           <div class="segmented" id="range" role="group" aria-label="Chart range"><button aria-pressed="true" data-r="week">This week</button><button aria-pressed="false" data-r="month">This month</button></div>
         </div>
-        <div class="chart-key"><span><i class="ck-t"></i>Today</span><span><i class="ck-h"></i>Over the daily budget</span><span><i class="ck-c"></i>Daily budget</span><span class="ck-note" id="chart-note" hidden></span></div>
         <div class="bars2" id="chart" role="img" aria-label="Daily spending chart"></div>
         <div class="xlab" id="chart-x"></div>
       </section>
 
       <section class="card c-recent" aria-label="Recent expenses">
         <div class="card-h">
-          <div><h2>Recent activity</h2><p>Your latest expenses, newest first</p></div>
+          <div><h2>Recent activity</h2></div>
           <div class="segmented" id="tx-filter" role="group" aria-label="Filter by category"></div>
         </div>
         <div class="txs" id="recent"></div>
@@ -74,7 +68,7 @@
 
     <div class="dash-col">
       <section class="card c-pacing" aria-label="Monthly pacing">
-        <div class="card-h" style="margin-bottom:10px;align-items:center"><div><h2>{{ i('pie') }}Monthly pacing</h2><p>Needs and wants so far</p></div><span class="badge" id="pace-month"></span></div>
+        <div class="card-h" style="margin-bottom:10px;align-items:center"><div><h2>{{ i('pie') }}Monthly pacing</h2></div></div>
         <div class="seg-bar" id="pace-bar" aria-hidden="true"></div>
         <div class="seg-key"><span><i class="k-n"></i>Needs</span><span><i class="k-w"></i>Wants</span><span><i class="k-o"></i>Over budget</span></div>
         <div class="note" id="pace-note" hidden></div>
@@ -84,21 +78,20 @@
       <details class="card unusual c-unusual" id="unusual">
         <summary>
           <span class="uic">{{ i('search') }}</span>
-          <span class="ut"><b>Unusual spending <span class="badge bad" id="un-count" style="margin-left:4px">…</span></b><span id="un-top">Checking the last 30 days…</span></span>
+          <span class="ut"><b>Unusual spending <span class="badge bad" id="un-count" style="margin-left:4px">…</span></b><span id="un-top"></span></span>
           <svg class="chev ico" aria-hidden="true"><use href="#i-chevron-down"/></svg>
         </summary>
         <div class="ubody" id="un-body"></div>
       </details>
 
       <section class="card c-bills" aria-label="Upcoming bills">
-        <div class="card-h" style="align-items:center"><h2>{{ i('clock') }}Upcoming bills</h2><span class="badge">Next 30 days</span></div>
+        <div class="card-h" style="align-items:center"><h2>{{ i('clock') }}Upcoming bills</h2></div>
         <div class="bills" id="bills"></div>
         <a class="btn wide-btn" href="/budgets#rec-form">{{ i('plus') }}Add a recurring bill</a>
       </section>
 
     </div>
   </div>
-  <p class="foot dash-foot" style="margin-top:20px">General budgeting help and financial education only. Not personalised investment or financial advice.</p>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='home.js', v=asset_v) }}"></script>{% endblock %}

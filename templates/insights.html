@@ -3,6 +3,7 @@
 {% block content %}
 <header class="head">
   <div class="titles"><h1 class="large-title">Insights</h1><p class="subtitle" id="sub"></p></div>
+  <a class="link-btn" id="report-link" href="/report">Report</a>
   <div class="month-nav" id="mn"></div>
 </header>
 <div class="stack">
@@ -23,19 +24,18 @@
     </section>
     <section class="card" aria-label="Daily spending">
       <div class="section-title" style="padding-left:0">Daily spending</div>
-      <div class="bar-readout" id="readout">Tap a bar for the day's total</div>
+      <div class="bar-readout" id="readout"></div>
       <div class="bars" id="bars"></div>
     </section>
   </div>
   <details class="card unusual" id="flags-card" aria-label="Unusual spending" hidden>
     <summary>
       <span class="uic"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg></span>
-      <span class="ut"><b>Unusual spending <span class="pill" id="flag-count" style="margin-left:4px"></span></b><span id="flag-top">Last 30 days, compared with your own usual spending</span></span>
+      <span class="ut"><b>Unusual spending <span class="pill" id="flag-count" style="margin-left:4px"></span></b><span id="flag-top">Last 30 days</span></span>
       <svg class="chev ico" aria-hidden="true"><use href="#i-chevron-down"/></svg>
     </summary>
     <div class="ubody">
-      <p class="muted small" style="padding-top:8px">Last 30 days, compared with your own usual spending. Tap “Why was this flagged?” on any item.</p>
-      <div class="list flush-list" id="flags" style="margin:8px -16px -4px;border:0;box-shadow:none"></div>
+            <div class="list flush-list" id="flags" style="margin:8px -16px -4px;border:0;box-shadow:none"></div>
     </div>
   </details>
   <div class="row2" id="nw-row" hidden>
@@ -61,11 +61,6 @@
       <button class="btn small" id="refresh">Refresh</button>
     </div>
     <div id="insights"><p class="muted">Analysing your spending…</p></div>
-  </section>
-  <section class="card card-tight" style="display:flex;align-items:center;gap:14px">
-    <span class="icon" style="background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--blue)"><svg class="ico" aria-hidden="true"><use href="#i-receipt"/></svg></span>
-    <div style="flex:1"><b>Monthly report</b><div class="muted small">Summary, flags and health score on one page. Save it as a PDF.</div></div>
-    <a class="btn small primary" id="report-link" href="/report">Open</a>
   </section>
 </div>
 {% endblock %}

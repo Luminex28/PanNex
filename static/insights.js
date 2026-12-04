@@ -62,10 +62,9 @@ async function loadFlags() {
         <div class="need" style="width:${nw.needs / t * 100}%"></div><div class="want" style="width:${nw.wants / t * 100}%"></div></div>
       <div class="split-legend"><span><i style="background:var(--seg-n)"></i>Needs <b>${inr(nw.needs)}</b></span>
         <span><i style="background:var(--want)"></i>Wants <b>${inr(nw.wants)}</b> (${nw.wants_pct}%)</span></div>
-      <p class="muted small" style="margin-top:10px">${nw.guideline
-        ? `50/30/20 guide for your ${inr(nw.income)} income: needs up to ${inr(nw.guideline.needs)}, wants up to ${inr(nw.guideline.wants)}, save ${inr(nw.guideline.savings)}. Wants are ${nw.wants_pct}% of what you've spent; the guide keeps them to about a third.`
-        : `Needs are essentials (groceries, bills, transport, health, education); wants are the rest. Change how any category counts on the Plan page. <a href="/budgets">Add your income</a> to compare with the 50/30/20 guide.`}</p>
-      <div class="muted small" style="margin-top:8px">${nw.categories.map((c) => `${esc(c.category)}: ${c.kind}`).join(" · ")}</div>`
+      <p class="hint-line">${nw.guideline
+        ? `The 50/30/20 guide keeps wants to about a third.`
+        : `<a href="/budgets">Add your income</a> to compare with the 50/30/20 guide.`}</p>`
       : `<p class="muted">No spending this month yet.</p>`;
   } catch (e) { $("#flags").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
@@ -75,9 +74,9 @@ async function loadHealth() {
     const st = h.score >= 70 ? "" : h.score >= 50 ? "warn" : "over";
     $("#health").innerHTML = `<div class="score"><div class="ring">${ring(h.score, st, 120, 12)}<div class="mid"><b>${h.score}</b><span>of 100</span></div></div>
       <div style="flex:1;min-width:160px"><div style="font-size:22px;font-weight:700">${esc(h.grade)}</div><p class="muted small" style="margin-top:4px">${esc(h.focus)}</p></div></div>
-      <div class="parts">${h.parts.map((p) => `<div class="p"><div class="row"><span>${esc(p.name)}</span><span>${p.points}/${p.max}</span></div>
+      <details class="fold"><summary>See the breakdown</summary><div class="parts">${h.parts.map((p) => `<div class="p"><div class="row"><span>${esc(p.name)}</span><span>${p.points}/${p.max}</span></div>
         <div class="track" style="margin-top:4px"><div class="fill ${p.points / p.max < .5 ? "over" : p.points / p.max < .8 ? "warn" : ""}" style="width:${p.points / p.max * 100}%"></div></div>
-        <div class="s">${esc(p.why)}</div></div>`).join("")}</div>`;
+        <div class="s">${esc(p.why)}</div></div>`).join("")}</div></details>`;
   } catch (e) { $("#health").innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 
@@ -105,7 +104,7 @@ async function whatIf() {
   try {
     const r = await api(`/api/what-if?category=${encodeURIComponent(cat)}&pct=${pct}`);
     const within = r.new_projected <= r.budget_total;
-    if (r.early) { $("#wi-out").innerHTML = `<div class="muted">The what-if works from this month's pace, which settles after the first week. Try it again in a few days.</div>`; return; }
+    if (r.early) { $("#wi-out").innerHTML = `<div class="muted">Works after the first week of the month.</div>`; return; }
     $("#wi-out").innerHTML = `<div class="big">${inr(r.monthly_saving)} <span class="muted small" style="font-weight:400">saved per month at your pace</span></div>
       <div>${inr(r.rest_of_month_saving)} for the rest of this month</div>
       <div class="muted">Projected month-end ${inr(r.projected)} → <b style="color:var(--label)">${inr(r.new_projected)}</b> · ${within ? "within" : "still over"} your ${inr(r.budget_total)} budget</div>`;

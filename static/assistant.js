@@ -23,7 +23,6 @@ function setMode(m) {
   mode = m;
   $$("#mode button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.m === m));
   $("#chips").hidden = m === "learn"; $("#learn-chips").hidden = m !== "learn";
-  $("#mode-hint").textContent = m === "learn" ? "Money basics explained simply. No personal investment picks." : "Questions about your own spending";
   $("#q").placeholder = m === "learn" ? "Ask about a money concept, e.g. what is a SIP?" : "Ask a budgeting question";
 }
 $("#mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setMode(b.dataset.m); });

@@ -2,33 +2,25 @@
 {% block bodyclass %}chatpage{% endblock %}
 {% block content %}
 <header class="head">
-  <div class="titles"><h1 class="large-title">Assistant</h1>
-    <p class="subtitle">Ask about your spending, or learn money basics.</p></div>
-  <span class="pill {{ 'live' if ai_live else '' }}">{{ 'AI on' if ai_live else 'AI off' }}</span>
+  <div class="titles"><h1 class="large-title">Assistant</h1></div>
 </header>
 <div class="mode-row">
   <div class="segmented" id="mode" role="group" aria-label="Assistant mode">
     <button aria-pressed="true" data-m="auto"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg> My budget</button><button aria-pressed="false" data-m="learn"><svg class="ico" aria-hidden="true"><use href="#i-grad"/></svg> Learn</button>
   </div>
-  <span class="muted small" id="mode-hint">Questions about your own spending</span>
 </div>
 <div class="chat" id="log" aria-live="polite">
-  <div class="bubble bot">Hi! Ask me things like “how much did I spend this week?” or “how much is left in Food?”. Switch to Learn and I'll explain money basics in plain language.</div>
+  <div class="bubble bot">Ask me about your spending, or switch to Learn for money basics.</div>
 </div>
 <div class="chips" id="chips">
   <button class="chip">How much did I spend this week?</button>
-  <button class="chip">Which category is highest?</button>
   <button class="chip">How much is left in Food?</button>
   <button class="chip">How can I save more?</button>
-  <button class="chip">What if I cut Food by 15%?</button>
 </div>
 <div class="chips" id="learn-chips" hidden>
   <button class="chip">What is an emergency fund?</button>
   <button class="chip">How does compound interest work?</button>
-  <button class="chip">What is a credit score?</button>
-  <button class="chip">How do I use UPI safely?</button>
   <button class="chip">What is a SIP?</button>
-  <button class="chip">What is inflation?</button>
   <button class="chip">What is the 50/30/20 rule?</button>
 </div>
 <form class="composer" id="form" autocomplete="off">
@@ -36,6 +28,6 @@
   <button type="button" class="round ghost" id="mic" aria-label="Speak"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg></button>
   <button class="round" aria-label="Send">↑</button>
 </form>
-<p class="foot">Explains money concepts for learning, but never recommends specific stocks, funds or loans. Not personalised financial advice: for that, talk to a licensed adviser.</p>
+<p class="foot">For learning only, not financial advice.</p>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='assistant.js', v=asset_v) }}"></script>{% endblock %}

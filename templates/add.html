@@ -2,8 +2,7 @@
 {% block bodyclass %}wide{% endblock %}
 {% block content %}
 <header class="head">
-  <div class="titles"><h1 class="large-title">Add expense</h1>
-    <p class="subtitle">Enter the amount, add a note if you like, then tap a category.</p></div>
+  <div class="titles"><h1 class="large-title">Add expense</h1></div>
 </header>
 
 <div class="add-wrap">
@@ -33,26 +32,19 @@
     </section>
 
     <section aria-label="Category">
-      <div class="section-title" style="padding:0 0 8px 4px">Tap a category to save</div>
+      <div class="hint-line">Tap a category to save</div>
       <div class="cats" id="cats"></div>
     </section>
   </div>
 
-  <section class="card" style="margin-top:4px">
-    <div style="font-weight:600;margin-bottom:10px">Or just say it</div>
+  <section class="say-sec">
     <form id="say" class="noteline" autocomplete="off">
-      <input class="field" id="say-text" maxlength="200" placeholder="“coffee 80 and lunch 200”" aria-label="Describe an expense in words">
+      <input class="field" id="say-text" maxlength="200" placeholder="Or type it: “coffee 80 and lunch 200”" aria-label="Describe an expense in words">
       <button type="button" class="round ghost" id="mic" aria-label="Speak an expense"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg></button>
       <button class="round" aria-label="Add">↑</button>
     </form>
-    <p class="muted small" style="margin-top:8px">Say several expenses at once, or set a goal like “save 10000 by March”.</p>
   </section>
-
-  <a class="card card-tight import-link" href="/import">
-    <span class="icon cat-ico"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg></span>
-    <span style="flex:1"><b>Import a bank or UPI statement</b><br><span class="muted small">CSV, PDF or a screenshot. Gemini categorises every row; you review before saving.</span></span>
-    <span class="muted">›</span>
-  </a>
+  <a class="quiet-link import-link" href="/import">Import a bank or UPI statement instead</a>
 </div>
 <dialog class="sheet" id="cat-sheet" aria-labelledby="cat-sheet-title"><form method="dialog" id="cat-form" autocomplete="off">
   <h2 id="cat-sheet-title">New category</h2>

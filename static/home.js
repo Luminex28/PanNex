@@ -46,7 +46,6 @@ $("#today").textContent = now.toLocaleDateString("en-IN", { day: "numeric", mont
 
 const iso = (d) => d.toLocaleDateString("en-CA");
 const dayShort = (s) => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-const SOURCE = { statement: "Imported", voice: "Voice", text: "Typed", tap: "Added", manual: "Added", recurring: "Recurring bill", split: "Split bill" };
 
 let S = null, RECENT = [], prevDaily = [], range = "week", txCat = "All";
 
@@ -69,21 +68,19 @@ function chartDays() {   // day-to-day spending only: rent and other fixed costs
 }
 function drawChart() {
   const days = chartDays(), cap = S.variable_budget ? S.variable_budget / S.days_in_month : 0;
-  $("#chart-note").hidden = !S.fixed_spent;
-  $("#chart-note").textContent = S.fixed_spent ? `Fixed costs (${inr(S.fixed_spent)}) left out` : "";
   const max = Math.max(cap * 1.35, ...days.map((d) => d.amount), 1);
   $("#chart").innerHTML = days.map((d) => {
     const isToday = d.date === S.today;
     const cls = d.future ? "fut" : isToday ? "today" : cap && d.amount > cap ? "hot" : "";
     const h = d.future ? 8 : Math.max((d.amount / max) * 100, d.amount ? 2 : 1);
     return `<div class="col" title="${esc(dayShort(d.date))}: ${d.future ? "ahead" : inr(d.amount)}">${isToday && range === "week" ? `<span class="tip" style="bottom:calc(${h}% + 4px)">${inr(d.amount)}</span>` : ""}<div class="b ${cls}" style="height:${h}%"></div></div>`;
-  }).join("") + (cap ? `<div class="cap" style="bottom:${(cap / max) * 100}%"><span>${inr(cap)}/day budget</span></div>` : "");
+  }).join("") + (cap ? `<div class="cap" style="bottom:${(cap / max) * 100}%"><span>${inr(cap)}/day</span></div>` : "");
   $("#chart").style.gap = range === "week" ? "6%" : "3px";
   $("#chart-x").style.gap = range === "week" ? "6%" : "3px";
   $("#chart-x").innerHTML = days.map((d, i) => {
     const on = d.date === S.today;
     if (range === "month") return `<span class="${on ? "on" : ""}">${i === 0 || (i + 1) % 7 === 0 || on ? esc(d.label) : ""}</span>`;
-    return `<span class="${on ? "on" : ""}">${esc(d.label)}<small>${d.future ? "ahead" : inr(d.amount)}</small></span>`;
+    return `<span class="${on ? "on" : ""}">${esc(d.label)}<small>${d.future ? "&nbsp;" : inr(d.amount)}</small></span>`;
   }).join("");
   $("#chart").setAttribute("aria-label", `Daily spending ${range === "week" ? "this week" : "this month"}${cap ? `, against a daily budget of ${inr(cap)}` : ""}.`);
 }
@@ -97,10 +94,10 @@ function drawRecent() {
   const rows = RECENT.filter((r) => txCat === "All" || r.category === txCat).slice(0, 6);
   $("#recent").innerHTML = rows.map((r) => `<div class="tx">${catIcon(r.category)}
       <div class="txt"><span class="t">${esc(r.description)}</span>
-        <span class="m"><span>${esc(r.date === S.today ? "Today" : dayShort(r.date))}</span><span class="badge">${esc(r.category)}</span></span></div>
-      <div class="r"><span class="amt">−${inr(r.amount)}</span><span class="src">${esc(SOURCE[r.source] || "Added")}</span></div></div>`).join("")
+        <span class="m"><span>${esc(r.date === S.today ? "Today" : dayShort(r.date))}</span></span></div>
+      <div class="r"><span class="amt">−${inr(r.amount)}</span></div></div>`).join("")
     || `<div class="empty" style="padding:28px 0">Nothing here yet.</div>`;
-  $("#recent-count").textContent = `${S.txn_count} expense${S.txn_count === 1 ? "" : "s"} this month`;
+  $("#recent-count").textContent = `${S.txn_count} this month`;
 }
 $("#tx-filter").addEventListener("click", (e) => {
   const b = e.target.closest("[data-c]"); if (!b) return;
@@ -116,7 +113,6 @@ async function load() {
   $("#dash").hidden = fresh;
   if (fresh) return false;
 
-  const monthName = new Date(s.month + "-01T00:00:00").toLocaleDateString("en-IN", { month: "long" });
   const daysLeft = s.days_in_month - s.days_elapsed;
   const ch = s.change_vs_last_month_pct;
 
@@ -129,23 +125,18 @@ async function load() {
     $("#k1-v").textContent = (bal < 0 ? "−" : "") + inr(Math.abs(bal));
     $("#k1-v").className = "kv " + (bal < 0 ? "neg" : "pos");
     $("#k1-badge").textContent = `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`;
-    $("#k1-s").textContent = bal < 0 ? `More than your ${inr(s.income)} income has gone out` : `Left of your ${inr(s.income)} income this month`;
-    $("#k1-f1").textContent = s.fixed_due ? "Bills still due" : "Daily room";
-    $("#k1-f2").textContent = s.fixed_due ? inr(s.fixed_due) : s.variable_budget ? `${inr(Math.max(s.variable_budget - s.variable_spent, 0) / Math.max(daysLeft, 1))}/day` : "–";
+    const perDay = s.variable_budget ? Math.max(s.variable_budget - s.variable_spent, 0) / Math.max(daysLeft, 1) : 0;
+    $("#k1-s").textContent = bal < 0 ? "Over your income" : s.fixed_due ? `${inr(s.fixed_due)} of bills still due` : perDay ? `${inr(perDay)} a day` : `of ${inr(s.income)}`;
   } else {
     $("#k1-v").innerHTML = `<small>Add your income</small>`;
-    $("#k1-s").textContent = "Set it on the Plan page to see your balance";
-    $("#k1-badge").hidden = true; $("#k1-f1").textContent = "Plan"; $("#k1-f2").textContent = "Monthly money ›";
+    $("#k1-s").textContent = "On the Plan page";
+    $("#k1-badge").hidden = true;
   }
 
   // KPI 2: expenses so far, against the spending cap
   $("#k2-v").textContent = inr(s.total_spent);
   if (cap) { const b = $("#k2-badge"); b.hidden = false; b.textContent = `${pct}% of cap`; b.className = "badge " + (pct > 100 ? "bad" : pct >= 80 ? "gold" : "good"); }
-  $("#k2-s").innerHTML = s.fixed_spent
-    ? `${inr(s.fixed_spent)} fixed (rent, bills) · ${inr(s.variable_spent)} day-to-day`
-    : early ? `First ${s.days_elapsed === 1 ? "day" : `${s.days_elapsed} days`} of ${monthName}. Comparisons start after a week.`
-    : ch == null ? "No data for last month yet"
-    : `<span class="badge ${ch > 0 ? "bad" : "good"}">${ch > 0 ? "↑" : "↓"} ${Math.abs(ch)}%</span> vs the same point last month`;
+  $("#k2-s").innerHTML = early || ch == null ? "" : `<span class="badge ${ch > 0 ? "bad" : "good"}">${ch > 0 ? "↑" : "↓"} ${Math.abs(ch)}%</span> vs last month`;
   $("#k2-bar").style.width = Math.min(pct, 100) + "%";
 
   // chart
@@ -163,19 +154,14 @@ async function load() {
   drawRecent();
 
   // pacing
-  $("#pace-month").textContent = `${monthName} budget`;
-  const note = $("#pace-note"); note.hidden = false;
-  if (s.is_current && s.days_elapsed < 7) {  // a few days in, the pace says little yet
-    note.className = "note good";
-    note.innerHTML = `${ico("check-circle")}<div><b class="t">Early in the month</b>${inr(s.total_spent)} spent in ${s.days_elapsed} day${s.days_elapsed === 1 ? "" : "s"}. The month-end forecast settles after the first week.</div>`;
-  } else if (diff > 0) {
-    note.className = "note bad";
-    note.innerHTML = `${ico("alert")}<div><b class="t">Heading over budget</b>At this pace ${monthName} ends near <strong>${inr(s.projected)}</strong>, about ${inr(diff)} more than planned. Slowing down on wants is the quickest fix.</div>`;
-  } else {
-    note.className = "note good";
-    note.innerHTML = `${ico("check-circle")}<div><b class="t">On track</b>At this pace you finish ${monthName} about <strong>${inr(-diff)}</strong> under budget. That could go straight to a savings goal.</div>`;
-  }
-  $("#alerts").innerHTML = s.alerts.filter((a) => a.level === "over").slice(0, 2).map((a) => `<div class="alert ${a.level}" role="alert">${ico(a.level === "over" ? "stop" : "alert")}<span>${esc(a.message)}</span></div>`).join("");
+  const note = $("#pace-note");
+  note.hidden = s.is_current && s.days_elapsed < 7;   // a few days in, the pace says little yet
+  note.className = "note " + (diff > 0 ? "bad" : "good");
+  note.innerHTML = diff > 0 ? `${ico("alert")}<div><b class="t">Heading ${inr(diff)} over budget</b></div>`
+    : `${ico("check-circle")}<div><b class="t">On track, about ${inr(-diff)} under budget</b></div>`;
+  const overCats = s.categories.filter((c) => c.status === "over");   // same list as the alerts where a.level === "over"
+  $("#alerts").innerHTML = s.alerts.filter((a) => a.level === "over").length && overCats.length
+    ? overCats.slice(0, 2).map((c) => `<div class="alert over" role="alert">${ico("stop")}<span>${esc(c.category)}: ${inr(c.spent - c.budget)} over</span></div>`).join("") : "";
   return true;
 }
 
@@ -200,9 +186,9 @@ function drawUnusual(flags) {
   const serious = flags.filter((f) => f.severity !== "low");
   $("#un-count").textContent = flags.length ? `${flags.length}` : "0";
   $("#un-count").className = "badge " + (serious.length ? "bad" : "good");
-  $("#un-top").textContent = flags.length ? (serious[0] || flags[0]).title : "Nothing unusual in the last 30 days";
+  $("#un-top").textContent = flags.length ? (serious[0] || flags[0]).title : "Nothing unusual";
   $("#un-body").innerHTML = flags.slice(0, 5).map((f) => `<div class="uflag"><div class="row"><b>${esc(f.title)}</b><span class="badge ${f.severity === "high" ? "bad" : ""}">${FLAG_LABEL[f.type] || "Flag"}</span></div><p>${esc(f.why)}</p></div>`).join("")
-    + (flags.length ? `<a class="more" href="/insights#flags-card">See all ${flags.length} on Insights ${ico("arrow-right")}</a>` : `<p class="muted small" style="padding:8px 0">We compare each expense with your own usual spending and flag anything that stands out.</p>`);
+    + (flags.length ? `<a class="more" href="/insights#flags-card">See all ${flags.length} on Insights ${ico("arrow-right")}</a>` : ``);
 }
 try { if (localStorage.getItem("fx-unusual-open") === "1") $("#unusual").open = true; } catch (_) {}
 $("#unusual").addEventListener("toggle", (e) => { try { localStorage.setItem("fx-unusual-open", e.target.open ? "1" : "0"); } catch (_) {} });
@@ -218,9 +204,9 @@ async function loadBills() {
     };
     const up = bills.filter((b) => b.active !== 0).map((b) => ({ ...b, due: next(b.day) })).sort((a, b) => a.due - b.due).slice(0, 3);
     $("#bills").innerHTML = up.map((b) => `<div class="bill">${catIcon(b.category)}
-        <div class="txt"><b>${esc(b.description)}</b><span>Due ${b.due.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · posts automatically</span></div>
-        <div class="r"><b>−${inr(b.amount)}</b><span>Scheduled</span></div></div>`).join("")
-      || `<p class="bills-empty">No recurring bills yet. Add rent, phone or subscriptions and they post themselves each month.</p>`;
+        <div class="txt"><b>${esc(b.description)}</b><span>${b.due.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span></div>
+        <div class="r"><b>−${inr(b.amount)}</b></div></div>`).join("")
+      || `<p class="bills-empty">None yet.</p>`;
   } catch (_) { $("#bills").innerHTML = `<p class="bills-empty">Not available right now.</p>`; }
 }
 
@@ -228,18 +214,17 @@ async function loadBills() {
 async function loadSavings() {
   try {
     const v = await api("/api/savings");
-    const goal = v.goals_target ? `${inr(v.goals_saved)} of ${inr(v.goals_target)}` : "None yet";
-    $("#k3-f").textContent = goal; $("#k3-f1").textContent = "In your goals";
+    const goal = v.goals_target ? `${inr(v.goals_saved)} in goals` : "";
     if (!v.income) {
       $("#k3-v").innerHTML = `<small>Add your income</small>`;
-      $("#k3-s").textContent = "FinNex subtracts your spending for you";
+      $("#k3-s").textContent = "On the Plan page";
       $("#k3-badge").hidden = true; return;
     }
     $("#k3-v").textContent = (v.this_month < 0 ? "−" : "~") + inr(Math.abs(v.this_month));
     $("#k3-v").className = "kv " + (v.this_month < 0 ? "neg" : "pos");
     const hit = v.this_month >= v.target;
     $("#k3-badge").textContent = `${v.rate}% of income`; $("#k3-badge").className = "badge " + (hit ? "good" : "gold");
-    $("#k3-s").textContent = v.basis === "pace" ? "Expected at your current pace" : v.basis === "plan" ? "Expected if you keep to your limits" : "Expected this month";
+    $("#k3-s").textContent = goal || "Expected this month";
   } catch (_) { $("#k3-v").textContent = "–"; $("#k3-s").textContent = "Not available right now"; }
 }
 

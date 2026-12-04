@@ -249,13 +249,13 @@ async function loadSavings() {
         <span class="muted small">${v.rate}% of your ${inr(v.income)} income, ${basis}</span></div>
       <span class="badge ${hit ? "good" : "gold"}">${hit ? "On target" : `Aim: ${inr(v.target)}`}</span>
     </div>
-    <div class="sv-stats">
+    <details class="fold"><summary>Details</summary><div class="sv-stats">
       <div><span class="k">Spent so far</span><b>${inr(v.spent)}</b><span class="muted small">of ${inr(v.income)} income</span></div>
       <div><span class="k">Last month</span><b class="${(v.last_month ?? 0) < 0 ? "neg" : ""}">${v.last_month == null ? "–" : signed(v.last_month)}</b><span class="muted small">${v.last_month == null ? "No full month yet" : "Actually saved"}</span></div>
     </div>
     <p class="muted small sv-note">${v.fixed_expected ? `Month end: ${inr(v.fixed_expected)} of fixed costs (rent, bills) counted once, plus about ${inr(v.variable_expected)} of day-to-day spending.`
-      : `Month end: about ${inr(v.variable_expected)} of spending. Mark rent and bills as <b>Fixed</b> below so they count once instead of following your daily pace.`}</p>
-    ${months}
+      : `Month end: about ${inr(v.variable_expected)} of spending. Mark rent and bills as <b>Fixed</b> below.`}</p>
+    ${months}</details>
     ${goals}`;
   drawAlloc(v);
 }
