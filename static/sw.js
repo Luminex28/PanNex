@@ -1,6 +1,6 @@
-// Minimal service worker: makes FinNex installable and caches static assets.
+// Minimal service worker: makes PanNex installable and caches static assets.
 // Pages and API calls always go to the network so numbers are never stale.
-const CACHE = "finnex-v1";
+const CACHE = "pannex-v1";
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/static/style.css", "/static/common.js"]))); });
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
@@ -13,6 +13,6 @@ self.addEventListener("fetch", (e) => {
       return hit || net;
     }));
   } else if (req.mode === "navigate") {
-    e.respondWith(fetch(req).catch(() => new Response("<h1 style='font-family:system-ui;text-align:center;margin-top:30vh'>You're offline</h1><p style='text-align:center;font-family:system-ui'>FinNex needs a connection to load your data.</p>", { headers: { "Content-Type": "text/html" } })));
+    e.respondWith(fetch(req).catch(() => new Response("<h1 style='font-family:system-ui;text-align:center;margin-top:30vh'>You're offline</h1><p style='text-align:center;font-family:system-ui'>PanNex needs a connection to load your data.</p>", { headers: { "Content-Type": "text/html" } })));
   }
 });

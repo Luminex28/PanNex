@@ -1,7 +1,7 @@
-/* FinNex design system: forest green + emerald on warm, paper-like neutrals.
+/* PanNex design system: forest green + emerald on warm, paper-like neutrals.
    Manrope for headings and figures, Inter for everything else. Cards are white with hairline sand borders. */
 :root {
-  /* FinNex: racing green, matte black and champagne gold on warm ivory.
+  /* PanNex: racing green, matte black and champagne gold on warm ivory.
      Variable names are historical: --blue is the primary colour, --green the positive one. */
   --bg: #F5F2EA; --card: #ffffff; --fill: #EFEBE1; --fill2: #E4DED0; --fill-soft: #F8F6F0;
   --label: #1A1A1A; --label2: #5B5750; --label3: #6E695F; --sep: #E5E0D4; --line: #D3CBB9;
@@ -487,7 +487,7 @@ select.cell { min-width: 140px; }
 
 
 /* ================================================================
-   FinNex look: shared components
+   PanNex look: shared components
    ================================================================ */
 body { font: 15px/1.5 var(--font); letter-spacing: 0; padding: 0 0 calc(84px + env(safe-area-inset-bottom)); }
 h1, h2, h3, .large-title { font-family: var(--head); }

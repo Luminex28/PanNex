@@ -34,8 +34,8 @@ from web import DESKTOP, _clean_expense, _hits, _month_arg, err, rate_limited  #
 
 logging.basicConfig(level=logging.INFO)
 app = Flask(__name__)
-DESKTOP_CONFIG = os.getenv("FINNEX_CONFIG", "")  # desktop only: JSON file holding the user's own Gemini key
-_DESKTOP_TOKEN = os.environ.pop("FINNEX_TOKEN", "")  # per-launch secret; the desktop window sends it as a cookie
+DESKTOP_CONFIG = os.getenv("PANNEX_CONFIG", "")  # desktop only: JSON file holding the user's own Gemini key
+_DESKTOP_TOKEN = os.environ.pop("PANNEX_TOKEN", "")  # per-launch secret; the desktop window sends it as a cookie
 ASSET_V = str(int(time.time()))  # changes on every deploy/restart so browsers fetch fresh CSS and JS
 
 
@@ -74,8 +74,8 @@ _PUBLIC_PATHS = {"/login", "/reset", "/api/health", "/sw.js", "/manifest.webmani
 def _gate():
     """CSRF header for API writes, sign-in requirement, and per-request current user."""
     path = request.path
-    if DESKTOP and _DESKTOP_TOKEN and not hmac.compare_digest(request.cookies.get("finnex_desktop", ""), _DESKTOP_TOKEN):
-        return err("FinNex desktop: open this from the FinNex app.", 403)  # other local programs and websites can't use it
+    if DESKTOP and _DESKTOP_TOKEN and not hmac.compare_digest(request.cookies.get("pannex_desktop", ""), _DESKTOP_TOKEN):
+        return err("PanNex desktop: open this from the PanNex app.", 403)  # other local programs and websites can't use it
     db.begin_request()
     if request.method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/"):
         if request.headers.get("X-BB") != "1":  # cross-site forms cannot set custom headers
@@ -329,7 +329,7 @@ def api_export_csv():
     for r in reversed(db.list_expenses(month, 100000)):
         w.writerow([r["date"], r["amount"], r["category"], safe(r["description"]), r["source"]])
     return Response(buf.getvalue(), mimetype="text/csv",
-                    headers={"Content-Disposition": f'attachment; filename="finnex-{month or "all"}.csv"'})
+                    headers={"Content-Disposition": f'attachment; filename="pannex-{month or "all"}.csv"'})
 
 
 @app.post("/api/quick-add")

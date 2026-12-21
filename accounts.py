@@ -113,8 +113,8 @@ def api_forgot():
         expires = (datetime.now(timezone.utc) + timedelta(minutes=RESET_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
         db.save_reset(u["id"], _hash_token(token), expires)
         base = (os.getenv("PUBLIC_URL") or request.url_root).rstrip("/")
-        mailer.send(email, "Reset your FinNex password",
-                    f"Someone asked to reset the password for this FinNex account.\n\n"
+        mailer.send(email, "Reset your PanNex password",
+                    f"Someone asked to reset the password for this PanNex account.\n\n"
                     f"Open this link within {RESET_MINUTES} minutes to choose a new one:\n{base}/reset?token={token}\n\n"
                     "If this was not you, ignore this email: your password stays the same.")
     return jsonify({"ok": True, "message": "If that email has an account, we've sent a reset link."})

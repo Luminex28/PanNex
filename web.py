@@ -10,7 +10,7 @@ from flask import g, jsonify, request
 
 import db
 
-DESKTOP = os.getenv("FINNEX_DESKTOP") == "1"  # set by the Linux desktop app, which runs this server locally
+DESKTOP = os.getenv("PANNEX_DESKTOP") == "1"  # set by the Linux desktop app, which runs this server locally
 
 
 def err(msg, code=400):

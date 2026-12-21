@@ -227,7 +227,7 @@ async function loadSavings() {
   const goals = v.goals_target ? `<a href="#goals-title" class="sv-goals">${ico("target")}<span><span><b>${inr(v.goals_saved)}</b> set aside in your goals</span><small>Added by you, separate from income − spending</small></span></a>` : "";
   if (!v.income) {
     $("#sv").innerHTML = `<div class="sv-empty">${ico("piggy")}<div><b>See your savings without doing the maths</b>
-      <p class="muted small">Add your monthly take-home income and FinNex subtracts what you spend, every month.</p>
+      <p class="muted small">Add your monthly take-home income and PanNex subtracts what you spend, every month.</p>
       <form class="formrow" id="sv-income" style="margin-top:10px"><input class="field" name="income" type="number" inputmode="numeric" min="1000" step="500" placeholder="Monthly take-home ₹" aria-label="Monthly take-home income" required>
       <button class="btn primary">Show my savings</button></form></div></div>${goals}`;
     $("#sv-income").onsubmit = async (e) => {

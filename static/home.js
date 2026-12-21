@@ -1,4 +1,4 @@
-// FinNex Dashboard: KPI cards (balance, expenses, savings), spending pace chart, recent activity, pacing, unusual spending, bills.
+// PanNex Dashboard: KPI cards (balance, expenses, savings), spending pace chart, recent activity, pacing, unusual spending, bills.
 const now = new Date();
 $("#today").textContent = now.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 {

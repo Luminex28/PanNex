@@ -1420,7 +1420,7 @@ class AccountRecoveryAndPhotoTests(unittest.TestCase):
     def test_reset_email_goes_through_brevo(self):
         import mailer
         self._account("mail1@example.test")
-        with mock.patch.dict(os.environ, {"BREVO_API_KEY": "k", "MAIL_FROM": "FinNex <me@gmail.com>"}), \
+        with mock.patch.dict(os.environ, {"BREVO_API_KEY": "k", "MAIL_FROM": "PanNex <me@gmail.com>"}), \
                 mock.patch.object(mailer.requests, "post", return_value=mock.Mock(ok=True)) as post:
             new_client(guest=False).post("/api/auth/forgot", json={"email": "mail1@example.test"})
         body = post.call_args.kwargs["json"]

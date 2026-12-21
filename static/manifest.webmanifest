@@ -1,6 +1,6 @@
 {
-  "name": "FinNex",
-  "short_name": "FinNex",
+  "name": "PanNex",
+  "short_name": "PanNex",
   "description": "AI personal finance and budgeting assistant",
   "start_url": "/",
   "scope": "/",

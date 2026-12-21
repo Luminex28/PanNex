@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the FinNex desktop app. Output goes to desktop/dist/.
+# Builds the PanNex desktop app. Output goes to desktop/dist/.
 #   ./build.sh linux     AppImage (any distro), .deb (Debian/Ubuntu/Mint), .pacman (Arch/Omarchy/Manjaro),
 #                        and .rpm (Fedora/openSUSE) when rpmbuild is installed
 #   ./build.sh windows   portable .exe and .zip; plus a Setup .exe (installer with Start menu and desktop shortcuts)
@@ -7,7 +7,7 @@
 #   ./build.sh all       both
 # Needs: node + npm, curl, tar. Python is NOT needed on the build machine or the user's machine: a portable
 # CPython (python-build-standalone) is bundled inside the app. Windows builds work from Linux.
-# FINNEX_ARCH=x86_64 (default) or aarch64.
+# PANNEX_ARCH=x86_64 (default) or aarch64.
 set -euo pipefail
 cd "$(dirname "$0")"
 REPO="$(cd .. && pwd)"
@@ -16,8 +16,8 @@ PLATFORM="${1:-linux}"
 PBS_TAG=20261124
 PY_VER=3.12.16
 PY_MM=${PY_VER%.*}
-ARCH="${FINNEX_ARCH:-x86_64}"
-case "$ARCH" in x86_64) EB_ARCH=x64 ;; aarch64) EB_ARCH=arm64 ;; *) echo "Unsupported FINNEX_ARCH=$ARCH" >&2; exit 1 ;; esac
+ARCH="${PANNEX_ARCH:-x86_64}"
+case "$ARCH" in x86_64) EB_ARCH=x64 ;; aarch64) EB_ARCH=arm64 ;; *) echo "Unsupported PANNEX_ARCH=$ARCH" >&2; exit 1 ;; esac
 
 # sha256 of each python-build-standalone archive we use (from the release's published digests)
 declare -A PBS_SHA=(

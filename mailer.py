@@ -5,7 +5,7 @@ Three ways to send, first one configured wins:
   RESEND_API_KEY - Resend's HTTPS API (needs a verified domain to email other people)
   SMTP_HOST      - plain SMTP (+ SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_SSL=1 for port 465)
 The HTTPS APIs matter on hosts like Render's free plan, which block outgoing SMTP ports.
-MAIL_FROM (or SMTP_FROM) is the sender, e.g. "FinNex <you@gmail.com>".
+MAIL_FROM (or SMTP_FROM) is the sender, e.g. "PanNex <you@gmail.com>".
 With none set nothing is sent: the message is written to the server log, which is enough for local use.
 Sending runs in a background thread so the response time does not reveal whether an email has an account.
 """
@@ -26,7 +26,7 @@ def configured():
 
 
 def _sender():
-    return os.getenv("MAIL_FROM") or os.getenv("SMTP_FROM") or os.getenv("SMTP_USER") or "FinNex <no-reply@localhost>"
+    return os.getenv("MAIL_FROM") or os.getenv("SMTP_FROM") or os.getenv("SMTP_USER") or "PanNex <no-reply@localhost>"
 
 
 def _via_api(to, subject, body):
@@ -34,7 +34,7 @@ def _via_api(to, subject, body):
     name, addr = parseaddr(_sender())
     if os.getenv("BREVO_API_KEY"):
         url, headers = "https://api.brevo.com/v3/smtp/email", {"api-key": os.getenv("BREVO_API_KEY")}
-        payload = {"sender": {"name": name or "FinNex", "email": addr}, "to": [{"email": to}], "subject": subject, "textContent": body}
+        payload = {"sender": {"name": name or "PanNex", "email": addr}, "to": [{"email": to}], "subject": subject, "textContent": body}
     elif os.getenv("RESEND_API_KEY"):
         url, headers = "https://api.resend.com/emails", {"Authorization": "Bearer " + os.getenv("RESEND_API_KEY")}
         payload = {"from": _sender(), "to": [to], "subject": subject, "text": body}

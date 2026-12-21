@@ -1,4 +1,4 @@
-"""Storage for FinNex: SQLite by default, PostgreSQL when DATABASE_URL is set.
+"""Storage for PanNex: SQLite by default, PostgreSQL when DATABASE_URL is set.
 
 Every row belongs to a user. The current user is held in a context variable that the web layer sets
 per request (db.set_user), so query helpers stay free of user-id plumbing and cannot forget the filter.

@@ -6,13 +6,13 @@
   <span style="flex:1"></span>
   <a class="btn small" href="/report?month={{ prev_month }}" aria-label="Previous month">‹</a>
   <a class="btn small" href="/report?month={{ next_month }}" aria-label="Next month" {% if not next_month %}hidden{% endif %}>›</a>
-  <button class="btn small primary" onclick="window.finnexDesktop ? window.finnexDesktop.savePDF(document.title) : window.print()">Download PDF</button>
+  <button class="btn small primary" onclick="window.pannexDesktop ? window.pannexDesktop.savePDF(document.title) : window.print()">Download PDF</button>
 </div>
 {% if not desktop %}<p class="muted small no-print" style="text-align:right;margin:-6px 0 14px">“Download PDF” opens the print dialog: choose <b>Save as PDF</b>.</p>{% endif %}
 
 <article class="report">
   <header class="rep-head">
-    <div><div class="rep-brand">FinNex</div><h1>Monthly report · {{ month_label }}</h1>
+    <div><div class="rep-brand">PanNex</div><h1>Monthly report · {{ month_label }}</h1>
       <p class="muted small">Generated {{ generated }}{% if s.is_current %} · month in progress ({{ s.days_elapsed }} of {{ s.days_in_month }} days){% endif %}</p></div>
     {% if health %}<div class="rep-score"><b>{{ health.score }}</b><span>/100</span><div>{{ health.grade }}</div></div>{% endif %}
   </header>

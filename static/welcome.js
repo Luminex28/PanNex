@@ -1,4 +1,4 @@
-// FinNex welcome: shown once after sign-up. Hello → income → a 50/30/20 plan → done, then into the app.
+// PanNex welcome: shown once after sign-up. Hello → income → a 50/30/20 plan → done, then into the app.
 // Screens slide like a phone's setup (push left, back slides right); everything falls back to a plain fade
 // when the system asks for reduced motion.
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;

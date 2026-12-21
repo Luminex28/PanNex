@@ -1,4 +1,4 @@
-// FinNex Dashboard tour: shown once, the first time a new account reaches the Dashboard after the welcome flow.
+// PanNex Dashboard tour: shown once, the first time a new account reaches the Dashboard after the welcome flow.
 // A spotlight glides from card to card with one short line each; Next / Back / Skip, arrow keys and Esc work.
 (() => {
   const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;

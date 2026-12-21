@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#F5F2EA" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>{{ title }} · FinNex</title>
+<title>{{ title }} · PanNex</title>
 <link rel="icon" href="{{ url_for('static', filename='logo.svg') }}" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}">
-<meta name="apple-mobile-web-app-title" content="FinNex">
+<meta name="apple-mobile-web-app-title" content="PanNex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@800&family=Newsreader:opsz,wght@6..72,500..700&display=swap" rel="stylesheet">
@@ -22,7 +22,7 @@
 {% set nav_icons = {'home': 'i-home', 'insights': 'i-chart', 'add': 'i-plus', 'expenses': 'i-list', 'assistant': 'i-chat'} %}
 {% if tabs %}
 <aside class="sidebar" aria-label="Sidebar">
-  <a class="logo" href="/">{% include "_logo.html" %}<span><span class="logo-word">Fin<span class="nex">Nex</span></span></span></a>
+  <a class="logo" href="/">{% include "_logo.html" %}<span><span class="logo-word">Pan<span class="nex">Nex</span></span></span></a>
   <nav class="side-nav" aria-label="Main">
     {% for key, href, label, icon in tabs %}
     <a class="side-link" href="{{ href }}" {% if key == page %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#{{ icon }}"/></svg><span>{{ {'add': 'Add expense', 'split': 'Split bills'}.get(key, label) }}</span></a>
@@ -40,7 +40,7 @@
 </aside>
 
 <header class="topbar">
-  <a class="logo" href="/" aria-label="FinNex home">{% include "_logo.html" %}<span class="logo-word">Fin<span class="nex">Nex</span></span></a>
+  <a class="logo" href="/" aria-label="PanNex home">{% include "_logo.html" %}<span class="logo-word">Pan<span class="nex">Nex</span></span></a>
   <form class="top-search" action="/expenses" role="search">
     <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
     <input type="search" name="q" placeholder="Search this month's expenses…" aria-label="Search expenses" autocomplete="off">

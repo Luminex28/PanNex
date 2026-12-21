@@ -2,8 +2,8 @@
 // gets their share logged as a personal expense by the server; nobody sees anyone else's income or own spending.
 let groups = [], G = null, people = 3, who = new Set(), lastJson = "";
 const today = () => new Date().toLocaleDateString("en-CA");
-const remember = (id) => { try { localStorage.setItem("finnex-split-group", id); } catch (_) {} };
-const recalled = () => { try { return Number(localStorage.getItem("finnex-split-group")); } catch (_) { return 0; } };
+const remember = (id) => { try { localStorage.setItem("pannex-split-group", id); } catch (_) {} };
+const recalled = () => { try { return Number(localStorage.getItem("pannex-split-group") || localStorage.getItem("finnex-split-group")); } catch (_) { return 0; } };
 const nameOf = (id) => { const m = G.members.find((x) => x.id === Number(id)); return m ? m.name : "Someone"; };
 const me = () => G.members.find((m) => m.is_me);
 // Repayments are marked by the person who gets the money (or the group's owner), so nobody can clear their own debt
@@ -115,7 +115,7 @@ function draw(g) {
   }).join("");
   $("#person-form").hidden = !own;
   $("#invite-note").hidden = !own || g.members.every((m) => m.joined);
-  if (window.DESKTOP) $("#invite-note").innerHTML = "This desktop app keeps its data on this computer, so people can only join here. To share with family on their own phones, use the FinNex website instead.";
+  if (window.DESKTOP) $("#invite-note").innerHTML = "This desktop app keeps its data on this computer, so people can only join here. To share with family on their own phones, use the PanNex website instead.";
   $("#delete-group").hidden = !own; $("#leave-group").hidden = own;
 
   // what I owe or am owed: my own payments first, in plain words
@@ -227,8 +227,8 @@ $("#people-list").addEventListener("click", async (e) => {
       draw(r.group); toast(`Code for ${nameOf(id)}: ${r.code}`, { sub: "Share it with them. It works once, for 7 days.", ms: 7000 });
     } else if (e.target.closest("[data-share]")) {
       const code = e.target.closest("[data-share]").dataset.share, link = `${location.origin}/split?join=${code}`;
-      const text = `Join our home “${G.name}” on FinNex to split shared bills. Your code: ${code}\n${link}`;
-      if (navigator.share) { try { await navigator.share({ title: "Join on FinNex", text }); } catch (_) {} }
+      const text = `Join our home “${G.name}” on PanNex to split shared bills. Your code: ${code}\n${link}`;
+      if (navigator.share) { try { await navigator.share({ title: "Join on PanNex", text }); } catch (_) {} }
       else { try { await navigator.clipboard.writeText(text); toast("Invite copied", { sub: "Paste it in a message to them." }); } catch (_) { prompt("Copy this invite", text); } }
     } else if (e.target.closest("[data-cancel-invite]")) {
       draw(await api(`/api/split/groups/${G.id}/members/${id}/invite`, { method: "DELETE" }));

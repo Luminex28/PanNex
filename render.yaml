@@ -17,7 +17,7 @@ services:
         generateValue: true
       - key: BREVO_API_KEY       # optional: password-reset emails over HTTPS (Render's free plan blocks SMTP)
         sync: false
-      - key: MAIL_FROM           # sender for those emails, e.g. FinNex <you@gmail.com>
+      - key: MAIL_FROM           # sender for those emails, e.g. PanNex <you@gmail.com>
         sync: false
       - key: GOOGLE_CLIENT_ID    # optional: "Continue with Google" on the sign-in page
         sync: false

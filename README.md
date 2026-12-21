@@ -1,4 +1,4 @@
-# FinNex (formerly BudgetBuddy) — AI-Powered Personal Finance & Budgeting Assistant
+# PanNex (formerly FinNex) — AI-Powered Personal Finance & Budgeting Assistant
 
 Capstone prototype (Problem Statement 3). Flask + SQLite web app with Gemini (Google AI Studio) for
 categorisation, insights and Q&A, and the browser's built-in speech recognition for voice expense logging and questions.
@@ -86,10 +86,10 @@ DATABASE_URL="postgresql://..." python -m unittest discover -s tests -v
 ```
 
 ## Desktop app (Linux and Windows)
-`desktop/` packages FinNex as a desktop app for Linux and Windows that runs entirely on your computer: an Electron window around
+`desktop/` packages PanNex as a desktop app for Linux and Windows that runs entirely on your computer: an Electron window around
 the same Flask app, served by Waitress on `127.0.0.1` from a portable Python bundled inside (no Python needed on the
-machine). Data lives in `~/.local/share/finnex/finance.db` (Windows: `%LOCALAPPDATA%\FinNex\data`). The Gemini key is optional:
-add it under Account → AI, and it is saved in `~/.config/FinNex/config.json`, mode 600 (Windows: `%APPDATA%\FinNex\config.json`). Without a key the rule-based engine is used.
+machine). Data lives in `~/.local/share/pannex/finance.db` (Windows: `%LOCALAPPDATA%\PanNex\data`). The Gemini key is optional:
+add it under Account → AI, and it is saved in `~/.config/PanNex/config.json`, mode 600 (Windows: `%APPDATA%\PanNex\config.json`). Without a key the rule-based engine is used.
 
 Build (needs Node 20+, curl, tar; output in `desktop/dist/`):
 ```bash
@@ -97,17 +97,17 @@ cd desktop && ./build.sh linux     # or: windows, all
 ```
 | File | Install |
 |---|---|
-| `FinNex-<ver>-x86_64.AppImage` | Any distro: `chmod +x` and run (on systems without FUSE 2, run it with `--appimage-extract-and-run`) |
-| `FinNex-<ver>-x64.pacman` | Arch, Omarchy, Manjaro: `sudo pacman -U FinNex-<ver>-x64.pacman` |
-| `FinNex-<ver>-amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS: `sudo apt install ./FinNex-<ver>-amd64.deb` |
-| `FinNex-<ver>-x86_64.rpm` | Fedora, openSUSE: built only when `rpmbuild` is installed; `sudo dnf install ./FinNex-<ver>-x86_64.rpm` |
-| `FinNex-Portable-<ver>-x64.exe` | Windows 10/11: double-click to run, nothing installed |
-| `FinNex-<ver>-x64.zip` | Windows: unzip anywhere and run `FinNex.exe` |
-| `FinNex-Setup-<ver>-x64.exe` | Windows installer (Start menu and desktop shortcuts, uninstaller). Built on Windows, or on Linux when Wine is installed |
+| `PanNex-<ver>-x86_64.AppImage` | Any distro: `chmod +x` and run (on systems without FUSE 2, run it with `--appimage-extract-and-run`) |
+| `PanNex-<ver>-x64.pacman` | Arch, Omarchy, Manjaro: `sudo pacman -U PanNex-<ver>-x64.pacman` |
+| `PanNex-<ver>-amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS: `sudo apt install ./PanNex-<ver>-amd64.deb` |
+| `PanNex-<ver>-x86_64.rpm` | Fedora, openSUSE: built only when `rpmbuild` is installed; `sudo dnf install ./PanNex-<ver>-x86_64.rpm` |
+| `PanNex-Portable-<ver>-x64.exe` | Windows 10/11: double-click to run, nothing installed |
+| `PanNex-<ver>-x64.zip` | Windows: unzip anywhere and run `PanNex.exe` |
+| `PanNex-Setup-<ver>-x64.exe` | Windows installer (Start menu and desktop shortcuts, uninstaller). Built on Windows, or on Linux when Wine is installed |
 
 The Windows files are not code-signed, so SmartScreen shows "Windows protected your PC" the first time: click **More info → Run anyway**.
 
-`FINNEX_ARCH=aarch64 ./build.sh` builds for ARM64. `cd desktop && npm start` runs the window from source using `../.venv`.
+`PANNEX_ARCH=aarch64 ./build.sh` builds for ARM64. `cd desktop && npm start` runs the window from source using `../.venv`.
 Voice: Electron has no working browser speech recognition, so the mic records a clip and `/api/transcribe` has
 Gemini transcribe it (the same path serves Firefox and Safari on the website). Recorded text is shown for checking,
 never saved automatically. The local server only answers requests that carry a per-launch secret cookie set by the window.
@@ -115,7 +115,7 @@ never saved automatically. The local server only answers requests that carry a p
 ## Download page and releases
 
 `docs/index.html` is a small download page for GitHub Pages (Settings > Pages > Deploy from a branch > `main`, folder `/docs`;
-it appears at https://luminex28.github.io/FinNex/). It reads the latest GitHub Release and links each file, so it never
+it appears at https://luminex28.github.io/PanNex/). It reads the latest GitHub Release and links each file, so it never
 needs editing for a new version. To publish a release of the desktop app (needs `github-cli`: `sudo pacman -S github-cli`, then `gh auth login`):
 
 ```bash

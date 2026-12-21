@@ -125,7 +125,7 @@ GLOSSARY = {  # offline answers for the most common questions (used without a Ge
     "stock": ("A share (stock) is a small piece of ownership in a company. Its price moves with how the company does and with market mood, "
               "so it can rise or fall a lot in the short term. Spreading money across many companies (diversification) lowers the risk of one going badly."),
     "budget rule": ("The 50/30/20 rule is a simple starting budget: about 50% of take-home pay for needs (rent, groceries, bills), 30% for wants "
-                    "(eating out, shopping, entertainment) and 20% for savings. FinNex's Insights page shows your own needs-vs-wants split."),
+                    "(eating out, shopping, entertainment) and 20% for savings. PanNex's Insights page shows your own needs-vs-wants split."),
     "50/30/20": None,
     "interest": ("Interest is the price of money: you earn it when you save (a savings account or FD pays you) and you pay it when you borrow. "
                  "Simple interest is paid only on the original amount; compound interest is paid on the growing total, so it adds up faster."),

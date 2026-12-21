@@ -1,17 +1,17 @@
 {
-  "name": "finnex",
-  "productName": "FinNex",
-  "version": "1.7.0",
+  "name": "pannex",
+  "productName": "PanNex",
+  "version": "1.8.0",
   "description": "AI-powered personal finance and budgeting assistant",
-  "homepage": "https://github.com/Luminex28/FinNex",
+  "homepage": "https://github.com/Luminex28/PanNex",
   "author": {
-    "name": "FinNex",
-    "email": "finnex@localhost"
+    "name": "PanNex",
+    "email": "pannex@localhost"
   },
   "license": "UNLICENSED",
   "private": true,
   "main": "main.js",
-  "desktopName": "finnex.desktop",
+  "desktopName": "pannex.desktop",
   "scripts": {
     "start": "electron .",
     "build": "./build.sh linux",
@@ -22,10 +22,10 @@
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "app.finnex.desktop",
-    "productName": "FinNex",
-    "executableName": "finnex",
-    "artifactName": "FinNex-${version}-${arch}.${ext}",
+    "appId": "app.pannex.desktop",
+    "productName": "PanNex",
+    "executableName": "pannex",
+    "artifactName": "PanNex-${version}-${arch}.${ext}",
     "directories": {
       "output": "dist"
     },
@@ -57,11 +57,11 @@
       "category": "Office",
       "synopsis": "AI-powered personal finance and budgeting assistant",
       "description": "Track expenses, plan budgets, import bank and UPI statements, and ask questions about your money. Works offline; add your own Gemini API key for AI features.",
-      "maintainer": "FinNex <finnex@localhost>",
-      "vendor": "FinNex",
+      "maintainer": "PanNex <pannex@localhost>",
+      "vendor": "PanNex",
       "desktop": {
         "entry": {
-          "Name": "FinNex",
+          "Name": "PanNex",
           "GenericName": "Finance Assistant",
           "Comment": "AI-powered personal finance and budgeting assistant",
           "Keywords": "budget;expenses;money;finance;savings;"
@@ -98,8 +98,8 @@
         "zip"
       ],
       "icon": "icon.png",
-      "executableName": "FinNex",
-      "legalTrademarks": "FinNex"
+      "executableName": "PanNex",
+      "legalTrademarks": "PanNex"
     },
     "nsis": {
       "oneClick": false,
@@ -107,13 +107,13 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "FinNex",
-      "artifactName": "FinNex-Setup-${version}-${arch}.${ext}",
+      "shortcutName": "PanNex",
+      "artifactName": "PanNex-Setup-${version}-${arch}.${ext}",
       "deleteAppDataOnUninstall": false,
-      "uninstallDisplayName": "FinNex"
+      "uninstallDisplayName": "PanNex"
     },
     "portable": {
-      "artifactName": "FinNex-Portable-${version}-${arch}.${ext}"
+      "artifactName": "PanNex-Portable-${version}-${arch}.${ext}"
     }
   }
 }
