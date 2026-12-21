@@ -1,6 +1,11 @@
 let mode = new URLSearchParams(location.search).get("mode") === "signup" ? "signup" : "login";
 const form = $("#auth-form"), errEl = $("#auth-err"), okEl = $("#auth-ok");
-const next = (() => { const n = new URLSearchParams(location.search).get("next") || "/"; return n.startsWith("/") && !n.startsWith("//") ? n : "/"; })();
+// Only ever go back to a page on this site: "/\evil.com" and similar tricks resolve to another origin and are dropped.
+const next = (() => {
+  const n = new URLSearchParams(location.search).get("next") || "/";
+  try { const u = new URL(n, location.origin); return n.startsWith("/") && u.origin === location.origin ? u.pathname + u.search + u.hash : "/"; }
+  catch (_) { return "/"; }
+})();
 
 const COPY = {
   login: ["Welcome back", "Sign in to see your budgets and spending.", "Sign in"],

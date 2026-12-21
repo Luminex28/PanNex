@@ -9,3 +9,14 @@ desktop/node_modules/
 desktop/build/
 desktop/dist/
 desktop/.cache/
+
+# Other env files (keep the example)
+.env.*
+!.env.example
+# Vercel CLI project link
+.vercel/
+# Local databases and caches
+*.db
+*.sqlite
+*.sqlite3
+.pytest_cache/

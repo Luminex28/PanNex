@@ -69,6 +69,16 @@ app.register_blueprint(accounts.bp)
 app.register_blueprint(split_routes.bp)
 
 
+@app.after_request
+def _security_headers(resp):
+    """No framing (clickjacking), no MIME sniffing, and no full URLs (reset links carry a token) leaking to other sites."""
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return resp
+
+
 _PUBLIC_PREFIXES = ("/static/", "/api/auth/")
 _PUBLIC_PATHS = {"/login", "/reset", "/api/health", "/sw.js", "/manifest.webmanifest"}
 

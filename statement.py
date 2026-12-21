@@ -355,7 +355,7 @@ def parse_statement(data: bytes, filename="", mime=""):
             "count": len(rows), "spend_count": sum(1 for r in rows if r["type"] == "debit")}
 
 
-# ---------------- sample statement for judges ----------------
+# ---------------- sample statement to try the import ----------------
 _SAMPLE_MERCHANTS = [  # (narration, min, max, weight)
     ("UPI/DR/{ref}/SWIGGY/YESB/swiggy@ybl/Order", 180, 620, 9),
     ("UPI/DR/{ref}/ZOMATO/HDFC/zomato@hdfcbank/Food", 220, 680, 7),

@@ -1,150 +1,151 @@
-# PanNex (formerly FinNex) — AI-Powered Personal Finance & Budgeting Assistant
+# PanNex: personal finance, made simple
 
-Capstone prototype (Problem Statement 3). Flask + SQLite web app with Gemini (Google AI Studio) for
-categorisation, insights and Q&A, and the browser's built-in speech recognition for voice expense logging and questions.
-**Dummy data only. General budgeting help, not investment advice.**
+PanNex is a free, open-source budgeting app for beginners. Tell it what you earn and it builds a starter budget; add
+expenses by typing them like a message ("coffee 80 and lunch 200"); see what's left, what you've spent and what you'll
+save on one screen; split bills with the people you live with. Amounts are in rupees and the assistant explains money
+basics in plain language.
 
-## Features (maps to the brief)
-| Brief requirement | Where |
-|---|---|
-| Expense categorisation | `ai.categorize` / `ai.parse_expense` (Gemini, rule-based fallback) |
-| Monthly budget planning | Editable per-category budgets (dashboard → Edit budgets) |
-| Spending pattern analysis | `analytics.summary`, daily chart, month-over-month, projection |
-| Personalised savings recommendations | "AI insights" panel (`/api/insights`) |
-| Budget alerts | 80% warning / over-budget alerts + projected overspend; also spoken by voice agent |
-| Conversational budgeting queries | Assistant page (`/api/chat`), by typing or the microphone |
-| Voice-based logging | Mic button on the Add and Assistant pages (browser speech recognition, Chrome/Edge) |
-| Guardrail + financial literacy | Concepts are explained (emergency fund, compound interest, credit scores, safe UPI, SIPs…) with a disclaimer; personalised picks ("which stock should I buy?") are declined. `ai.classify_question`, Assistant → Learn |
+- **Web app:** https://pannex.vercel.app (installs to your phone's home screen)
+- **Desktop app for Linux and Windows:** https://luminex28.github.io/PanNex/ (everything stays on your computer)
+- **Releases:** https://github.com/Luminex28/PanNex/releases
 
-If `GEMINI_API_KEY` is missing or a call fails, the app silently falls back to built-in rules and the UI
-labels each answer "Gemini" or "Rule-based". Useful for demos and testing.
+No ads, no trackers, no bank login. PanNex gives general budgeting help, not investment advice.
 
-## Hackathon additions
+## Features
 | Feature | Where |
 |---|---|
-| **Statement upload + bulk categorisation**: bank/UPI CSV, PDF statement or screenshot; review table to fix categories before saving; sample Indian UPI statement | `statement.py`, `/import`, `POST /api/statement/parse` → `POST /api/statement/import`. CSV columns are detected in code; PDFs and images go to Gemini as file input; every distinct merchant is categorised in **one batched Gemini call** |
-| **Unusual and unnecessary spending**: outliers against your own norm ("₹4,200 on Shopping is 6× your usual"), categories running high, likely double charges, subscriptions, small recurring leaks (delivery/platform fees), needs vs wants with the 50/30/20 guide. Every flag has a plain-language "why" | `analytics.spending_flags`, `analytics.needs_wants`, Insights page, `/api/flags` |
-| **Suggest my budget**: limits per category from 2–3 months of history and income, each explained | `ai.suggest_budget` (a code-computed draft; Gemini may adjust within ±25% and writes the reasons; out-of-range answers are discarded), Plan page |
-| **Savings plan toward a goal**: "save ₹10,000 by March: cut these three categories by this much" | `ai.savings_plan` (numbers in code, Gemini only rewords), Plan → goal → Savings plan |
-| **Financial literacy mode** | Assistant → 🎓 Learn; offline glossary when Gemini is unavailable |
-| **Monthly report (PDF) + financial health score** | `/report?month=YYYY-MM` (print-ready, "Download PDF" → Save as PDF), `analytics.health_score` with per-part reasoning, Insights page |
+| **First-run setup**: enter your monthly income, get a needs / wants / savings plan you can adjust, then a short tour of the dashboard | `/welcome`, `static/welcome.js`, `static/tour.js` |
+| Expense categorisation, including several expenses in one sentence | `ai.categorize`, `ai.parse_expenses` (Gemini, rule-based fallback), Add page |
+| Monthly budgets per category, with your own categories (name, icon, colour, need or want, fixed) | Plan page, `/api/plan`, `POST /api/categories` |
+| **Monthly money**: income and a spending cap the category limits add up to; what's left is shared between savings goals | Plan page, `/api/plan`, `/api/savings/move` |
+| **Savings**: income minus spending for every month (this month estimated); fixed costs such as rent count once | Dashboard, Plan page, `/api/savings` |
+| Spending pace, budget alerts and a month-end forecast | Dashboard, `analytics.summary` |
+| **Unusual spending**: outliers against your own norm, likely double charges, subscriptions, small recurring fees, needs vs wants. Every flag explains why | Insights page, `analytics.spending_flags`, `/api/flags` |
+| **Money health score** and a printable monthly report | Insights page, `analytics.health_score`, `/report?month=YYYY-MM` |
+| **Statement import**: bank or UPI CSV, PDF statement or screenshot, with a review table before saving and a sample UPI statement to try | Add → Import, `statement.py`, `/api/statement/parse` → `/api/statement/import` |
+| **Suggest my budget** from 2–3 months of history, each limit explained | Plan page, `ai.suggest_budget` (numbers computed in code; Gemini only adjusts within ±25% and writes the reasons) |
+| Savings goals and a plan to reach them ("save ₹10,000 by March") | Plan page, `ai.savings_plan`, `/api/goals` |
+| What-if ("what if I cut Food by 15%?") | Insights slider, Assistant, `/api/what-if` |
+| **Assistant**: questions about your own spending, plus a Learn mode for money basics (emergency fund, compound interest, credit scores, safe UPI, SIPs). Requests for stock or investment picks are declined | Assistant page, `/api/chat`, `ai.classify_question` |
+| Voice input for expenses and questions | Mic on the Add and Assistant pages |
+| Recurring bills, posted once a month | Plan page, `/api/recurring` |
+| **Split bills** with flatmates or family: equal split among whoever takes part, who-paid-what record, fewest repayments to settle up; your share is logged as your own expense | `/split`, `/api/split/...` |
+| **Households**: invite people with an 8-letter code (valid 7 days, works once). Everyone adds shared expenses; nobody sees anyone else's income, personal expenses or budgets | `/split`, `/api/split/join` |
+| Accounts: email and password, Continue with Google, password reset by email, profile photo, demo mode with sample data | `/login`, `accounts.py` |
+| Edit expenses, export CSV | Expenses page, `/api/export.csv` |
+| Install on a phone (PWA) | `manifest.webmanifest`, `sw.js` |
 
-Try it as a judge: **Try the demo** → **Add → Import a bank or UPI statement → Try a sample UPI statement → Save** → Insights.
-
-## More features
-| Feature | Where |
-|---|---|
-| Several expenses in one sentence ("coffee 80 and lunch 200") | `ai.parse_expenses`, Add page |
-| Savings goals ("save 10000 by March") | Plan page, Dashboard, `/api/goals` |
-| **Savings**, worked out as income minus spending for every month (this month estimated); fixed costs such as rent count once instead of being projected from the daily pace | Plan page, Dashboard Savings card, `/api/savings` |
-| **Monthly money**: income and a spending cap that the category limits add up to ("Fit limits to the cap"); income minus the cap is shared between savings goals each month | Plan page, `/api/plan`, `/api/savings/move` |
-| **Need / want and Fixed** for every category, built-in or your own | Plan page, New category form, `/api/plan` |
-| Recurring bills (posted once a month) | Plan page, `/api/recurring` |
-| **Split bills** for people living together: set up by number of people, equal split among whoever takes part, who-paid-what record, fewest repayments to settle up; your share is logged as a personal expense | `/split`, `/api/split/...`, `db.split_*` tables |
-| **Households**: invite each person with an 8-letter code (valid 7 days, works once); once they join with their own account anyone can add shared expenses, and a repayment is marked by the person who gets the money (or the owner); the page updates live every 10 s, each share lands in that person's own expenses, and nobody sees anyone else's income, personal expenses or budgets. The person who set it up manages people and can delete it; others can leave | `/split`, `/api/split/join`, `.../members/<id>/invite`, `.../leave` |
-| **Account recovery and photos**: forgot-password email (sent through Brevo or Resend over HTTPS, or SMTP), "Continue with Google" which also signs you back in to an account with the same Gmail, and a profile photo that only you and people in your shared homes can see | `/api/auth/forgot`, `/api/auth/google`, `/api/me/photo` |
-| New category straight from the Add page (keeps the typed amount) | Add page tile → `POST /api/categories` |
-| Edit an expense, export CSV | Expenses page, `PUT /api/expenses/<id>`, `/api/export.csv` |
-| What-if ("what if I cut Food by 15%?") | Insights page slider, chat, `/api/what-if` (numbers computed in code) |
-| Weekly check-in | Dashboard, `/api/weekly` |
-| Install on phone (PWA) | `manifest.webmanifest`, `sw.js` (open in Chrome/Safari, "Add to Home Screen") |
-| Accounts (email + password), demo mode, per-user data | `/login`, `/api/auth/*`, `users` table |
-| Rate limiting | `RATE_LIMIT_PER_MIN`, `AUTH_RATE_LIMIT_PER_MIN` in `.env` |
-| Accuracy evaluation | `python eval/eval_ai.py` (rules always, Gemini if a key is set) |
+Without a `GEMINI_API_KEY`, or when a call fails, PanNex falls back to built-in rules and labels each answer
+"Gemini" or "Rule-based", so everything keeps working without AI.
 
 ## Run locally
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env        # then paste your Gemini key (aistudio.google.com → Get API key)
+cp .env.example .env        # optional: paste a Gemini key (aistudio.google.com/apikey)
 python app.py               # http://localhost:5000
 ```
 Tests (no key needed): `python -m unittest discover -s tests -v`
 
+## Privacy and security
+- Every row belongs to a user and every query filters by the signed-in user. Passwords are hashed (Werkzeug scrypt).
+- Sessions are signed, HTTP-only, SameSite=Lax cookies (Secure over HTTPS). API writes need an `X-BB` header, which
+  other sites can't send (CSRF defence). Sign-in and AI endpoints are rate-limited.
+- Responses forbid framing (clickjacking), MIME sniffing and full-URL referrers.
+- **Password reset:** a one-time link valid for 30 minutes; only its hash is stored, a new request replaces the old link,
+  and using it signs out every other device. The reply is the same whether or not the email has an account.
+- **AI:** when a Gemini key is set, the text of a question and the expenses needed to answer it are sent to Google Gemini.
+  Without a key, no spending data is sent to any AI service.
+- **Desktop app:** the server listens on `127.0.0.1` only and answers just the PanNex window, which holds a per-launch
+  secret cookie. Data and the optional Gemini key stay on the computer.
+- Delete your account and all its data at any time from Account (asks you to confirm first).
+
+Found a security problem? Please report it privately through
+[GitHub's security advisories](https://github.com/Luminex28/PanNex/security/advisories/new) rather than a public issue.
+
 ## Accounts and data
-- Sign up with email and password, or tap **Try the demo** for a private account with sample data (deleted on sign-out or after 7 days).
-  Creating an account while in demo mode keeps the demo data.
-- Every row belongs to a user and every query filters by the signed-in user. Passwords are hashed (Werkzeug scrypt), sessions are signed
-  HTTP-only cookies, and API writes need an `X-BB` header (CSRF defence). Sign-in is rate-limited.
-- **Forgot password:** the sign-in page sends a one-time link (valid 30 minutes, only its hash is stored, a new request replaces the old link,
-  and using it signs out every other device). The answer is identical whether or not the email has an account.
-  Emails need a sender: on Render set `BREVO_API_KEY` and `MAIL_FROM` (a free Brevo account with your Gmail verified as
-  sender; Render's free plan blocks SMTP). `RESEND_API_KEY` or SMTP settings also work (see `.env.example`).
-  With none configured the link is written to the server log instead, which is enough for local testing.
-- **Continue with Google**: set `GOOGLE_CLIENT_ID` (an OAuth "Web application" client with your site as an authorised
+- Sign up with email and password, or tap **Try the demo** for a private account with sample data (deleted on sign-out
+  or after 7 days). Creating an account while in demo mode keeps the demo data.
+- New accounts see a short welcome flow (income → starter budget) and a one-time tour of the dashboard.
+- **Password reset emails** need a sender: set `BREVO_API_KEY` and `MAIL_FROM` (a free Brevo account with your Gmail
+  verified as sender), or `RESEND_API_KEY`, or SMTP settings (see `.env.example`). With none configured, the link is
+  written to the server log, which is enough for local use.
+- **Continue with Google:** set `GOOGLE_CLIENT_ID` (an OAuth "Web application" client with your site as an authorised
   JavaScript origin). Google's verified email signs you in to the account with that email, so it also recovers a
-  forgotten password; new emails get a new account. The desktop app doesn't show it.
-- Real accounts start empty with default budgets and a welcome screen; delete your account any time from **Plan > Account** (asks for your password).
-- Storage is SQLite by default. Upgrading from the pre-accounts prototype rebuilds the (dummy) database once.
+  forgotten password. The desktop app doesn't show it.
+- Storage is SQLite by default (`data/finance.db`).
 
 ### PostgreSQL (recommended when deployed)
-Free hosts wipe local files on restart, so use a hosted database (Neon, Supabase and Render all have free tiers).
+Free hosts wipe local files on restart, so use a hosted database (Neon and Supabase have free tiers).
 Set `DATABASE_URL=postgresql://user:password@host:5432/db?sslmode=require` and the app creates its tables on start.
-To check a Postgres database before relying on it, run the whole suite against it (use a throwaway database):
+To check a database before relying on it, run the test suite against a throwaway one:
 ```bash
 DATABASE_URL="postgresql://..." python -m unittest discover -s tests -v
 ```
 
 ## Desktop app (Linux and Windows)
-`desktop/` packages PanNex as a desktop app for Linux and Windows that runs entirely on your computer: an Electron window around
-the same Flask app, served by Waitress on `127.0.0.1` from a portable Python bundled inside (no Python needed on the
-machine). Data lives in `~/.local/share/pannex/finance.db` (Windows: `%LOCALAPPDATA%\PanNex\data`). The Gemini key is optional:
-add it under Account → AI, and it is saved in `~/.config/PanNex/config.json`, mode 600 (Windows: `%APPDATA%\PanNex\config.json`). Without a key the rule-based engine is used.
+`desktop/` packages PanNex as a desktop app that runs entirely on your computer: an Electron window around the same
+Flask app, served by Waitress on `127.0.0.1` from a portable Python bundled inside (no Python needed on the machine).
+Data lives in `~/.local/share/pannex/finance.db` (Windows: `%LOCALAPPDATA%\PanNex\data`). The Gemini key is optional:
+add it under Account → AI (Gemini API key); it is saved in `~/.config/PanNex/config.json`, mode 600
+(Windows: `%APPDATA%\PanNex\config.json`), and takes effect straight away.
 
-Build (needs Node 20+, curl, tar; output in `desktop/dist/`):
+Install from the [download page](https://luminex28.github.io/PanNex/) or the [latest release](https://github.com/Luminex28/PanNex/releases/latest):
+
+| File | Install |
+|---|---|
+| `PanNex-<ver>-x64.pacman` | Arch, Omarchy, Manjaro, EndeavourOS: download, then `sudo pacman -U ~/Downloads/PanNex-<ver>-x64.pacman` |
+| `PanNex-<ver>-amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS: `sudo apt install ./PanNex-<ver>-amd64.deb` |
+| `PanNex-<ver>-x86_64.AppImage` | Any distro: `chmod +x` and run (without FUSE 2, run it with `--appimage-extract-and-run`) |
+| `PanNex-Portable-<ver>-x64.exe` | Windows 10/11: double-click to run, nothing installed |
+| `PanNex-<ver>-x64.zip` | Windows: unzip anywhere and run `PanNex.exe` |
+
+The Windows files are not code-signed, so SmartScreen shows "Windows protected your PC" the first time: click
+**More info → Run anyway**. Each release includes `SHA256SUMS-<ver>.txt` to check downloads.
+
+### Building
+Needs Node 20+, curl and tar; output goes to `desktop/dist/`.
 ```bash
 cd desktop && ./build.sh linux     # or: windows, all
 ```
-| File | Install |
-|---|---|
-| `PanNex-<ver>-x86_64.AppImage` | Any distro: `chmod +x` and run (on systems without FUSE 2, run it with `--appimage-extract-and-run`) |
-| `PanNex-<ver>-x64.pacman` | Arch, Omarchy, Manjaro: `sudo pacman -U PanNex-<ver>-x64.pacman` |
-| `PanNex-<ver>-amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS: `sudo apt install ./PanNex-<ver>-amd64.deb` |
-| `PanNex-<ver>-x86_64.rpm` | Fedora, openSUSE: built only when `rpmbuild` is installed; `sudo dnf install ./PanNex-<ver>-x86_64.rpm` |
-| `PanNex-Portable-<ver>-x64.exe` | Windows 10/11: double-click to run, nothing installed |
-| `PanNex-<ver>-x64.zip` | Windows: unzip anywhere and run `PanNex.exe` |
-| `PanNex-Setup-<ver>-x64.exe` | Windows installer (Start menu and desktop shortcuts, uninstaller). Built on Windows, or on Linux when Wine is installed |
+`./build.sh linux` also makes an `.rpm` when `rpmbuild` is installed, and `./build.sh windows` makes a Setup installer
+when Wine is installed (or on Windows). `PANNEX_ARCH=aarch64 ./build.sh` builds for ARM64. `cd desktop && npm start`
+runs the window from source using `../.venv`.
 
-The Windows files are not code-signed, so SmartScreen shows "Windows protected your PC" the first time: click **More info → Run anyway**.
-
-`PANNEX_ARCH=aarch64 ./build.sh` builds for ARM64. `cd desktop && npm start` runs the window from source using `../.venv`.
-Voice: Electron has no working browser speech recognition, so the mic records a clip and `/api/transcribe` has
-Gemini transcribe it (the same path serves Firefox and Safari on the website). Recorded text is shown for checking,
-never saved automatically. The local server only answers requests that carry a per-launch secret cookie set by the window.
+Voice: Electron has no working browser speech recognition, so the mic records a clip and `/api/transcribe` has Gemini
+transcribe it (the same path serves Firefox and Safari on the website). The text is shown for checking, never saved
+automatically.
 
 ## Download page and releases
-
-`docs/index.html` is a small download page for GitHub Pages (Settings > Pages > Deploy from a branch > `main`, folder `/docs`;
-it appears at https://luminex28.github.io/PanNex/). It reads the latest GitHub Release and links each file, so it never
-needs editing for a new version. To publish a release of the desktop app (needs `github-cli`: `sudo pacman -S github-cli`, then `gh auth login`):
-
+`docs/index.html` is the download page, served by GitHub Pages from the `docs/` folder on `main`
+(https://luminex28.github.io/PanNex/). It reads the latest GitHub Release and links each file, so it never needs
+editing for a new version. To publish a release (needs `github-cli` and `gh auth login`):
 ```bash
 cd desktop && ./build.sh all && ./release.sh
 ```
 
-## Deploy on Vercel (free, recommended)
-Vercel starts the app in a second or two, where Render's free plan sleeps and takes up to a minute to wake.
-`vercel.json` runs the app in Singapore (`sin1`, next to a Neon database in ap-southeast-1) and leaves tests, the desktop
-app and the download page out of the bundle.
+## Deploy on Vercel (free)
+Vercel starts the app in a second or two. `vercel.json` runs it in Singapore (`sin1`, next to a Neon database in
+ap-southeast-1) and leaves tests, the desktop app and the download page out of the bundle.
 1. vercel.com → Add New → Project → import the GitHub repo. Vercel detects Flask from `app.py`; no build settings needed.
 2. Environment variables (Settings → Environment Variables):
-   - `DATABASE_URL`: use Neon's **pooled** connection string (host contains `-pooler`), since Vercel runs several copies of the app
+   - `DATABASE_URL`: Neon's **pooled** connection string (host contains `-pooler`), since Vercel runs several copies of the app
    - `SECRET_KEY`: a long random value (`python -c "import secrets; print(secrets.token_hex(32))"`); the app won't start without it
    - `COOKIE_SECURE=1`, `APP_TZ=Asia/Kolkata`, `PUBLIC_URL=https://<your-project>.vercel.app`
    - optional: `GEMINI_API_KEY`, `BREVO_API_KEY` + `MAIL_FROM`, `GOOGLE_CLIENT_ID`
 3. Deploy, then add the new address under Authorised JavaScript origins of the Google OAuth client (if you use Google sign-in).
 
-Vercel refuses requests over 4.5 MB, so statement uploads are capped at 4 MB there (8 MB on Render and the desktop app).
+Vercel refuses requests over 4.5 MB, so statement uploads are capped at 4 MB there (8 MB elsewhere).
 The free Hobby plan is for non-commercial use.
 
 ## Deploy on Render (free)
-1. Push this folder to a GitHub repo (`.env` and `data/` are git-ignored).
+1. Fork or push this repo to GitHub (`.env` and `data/` are git-ignored).
 2. render.com → New → Blueprint (uses `render.yaml`) or New → Web Service
    (build `pip install -r requirements.txt`, start `gunicorn app:app`).
-3. Add env vars `GEMINI_API_KEY` and `DATABASE_URL`. `SECRET_KEY` is generated and `COOKIE_SECURE=1` is preset in `render.yaml`.
-4. Open the URL. The free tier sleeps when idle, so open it a few minutes before a demo.
+3. Add `DATABASE_URL` and, optionally, `GEMINI_API_KEY`. `SECRET_KEY` is generated and `COOKIE_SECURE=1` is preset in `render.yaml`.
+4. Open the URL. The free tier sleeps when idle and takes up to a minute to wake.
 
-## Layout
+## Project layout
 ```
 app.py          pages, expenses, plan, budgets, insights, AI and desktop routes
 accounts.py     sign-up, sign-in, password reset, Continue with Google, profile photos
@@ -154,10 +155,19 @@ db.py           SQLite / PostgreSQL layer, schema, demo data and per-user querie
 db_split.py     the database side of split bills and households
 ai.py           Gemini + rule-based fallback, literacy, budget planner
 analytics.py    totals, alerts, forecast, flags, health score, savings shares
-statement.py    CSV/PDF/screenshot statement import          mailer.py  reset emails (Brevo, Resend or SMTP)
-templates/      base.html + one page per task          static/  style.css, common.js, one JS file per page
-tests/          138 automated tests
+statement.py    CSV/PDF/screenshot statement import
+mailer.py       password-reset emails (Brevo, Resend or SMTP)
+templates/      base.html + one page per task
+static/         style.css, common.js, one JS file per page
+desktop/        Electron desktop app, build and release scripts
+docs/           download page (GitHub Pages)
+eval/           accuracy check for the AI features: python eval/eval_ai.py
+tests/          148 automated tests
 ```
+
+## Contributing
+Issues and pull requests are welcome. Please run the tests before opening a pull request, and keep the app usable
+without a Gemini key.
 
 ## License
 MIT. See [LICENSE](LICENSE). Free to use, change and share.

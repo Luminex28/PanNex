@@ -203,6 +203,15 @@ class RegressionTests(unittest.TestCase):
     def setUp(self):
         self.c = new_client()
 
+    def test_security_headers_on_every_response(self):
+        for path in ("/login", "/api/health", "/static/style.css"):
+            with self.subTest(path=path):
+                h = self.c.get(path).headers
+                self.assertEqual(h.get("X-Frame-Options"), "DENY")
+                self.assertIn("frame-ancestors 'none'", h.get("Content-Security-Policy", ""))
+                self.assertEqual(h.get("X-Content-Type-Options"), "nosniff")
+                self.assertEqual(h.get("Referrer-Policy"), "strict-origin-when-cross-origin")
+
     def test_bad_query_params_return_400(self):
         for path in ("/api/expenses?limit=abc", "/api/summary?month=abc", "/api/summary?month=2026-13"):
             with self.subTest(path=path):
