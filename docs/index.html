@@ -85,6 +85,16 @@
   .cmd button { position: absolute; top: 7px; right: 7px; border: 1px solid var(--line); background: var(--card); color: var(--label2); border-radius: 7px; font: 600 12px var(--font); padding: 6px 9px; cursor: pointer; }
   .note { font-size: 14px; color: var(--label2); background: var(--gold-soft); border-radius: 10px; padding: 10px 12px; }
 
+  .setup { padding: 56px 0 24px; border-top: 1px solid var(--sep); margin-top: 32px; }
+  .setup .grid { align-items: start; }
+  .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 14px; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 44px; color: var(--label2); font-size: 15px; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: -2px; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--green); color: var(--on-green); font: 700 14px/30px var(--font); text-align: center; }
+  .steps b { color: var(--ink); font-weight: 600; }
+  .steps ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+  .steps code, .card p code { font: 13.5px ui-monospace, "JetBrains Mono", Menlo, monospace; background: var(--code); padding: 2px 6px; border-radius: 6px; color: var(--ink); }
+  .steps .cmd { margin-top: 8px; }
   .faq { padding: 48px 0 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 24px 40px; }
   .faq h3 { font: 600 18px/1.3 var(--head); color: var(--ink); margin: 0 0 6px; }
   .faq p { margin: 0; color: var(--label2); font-size: 15px; }
@@ -99,6 +109,7 @@
     <a class="brand" href="./"><img src="img/logo.svg" alt=""><b>Pan<span>Nex</span></b></a>
     <nav aria-label="Main">
       <a href="#download">Download</a>
+      <a class="hide-sm" href="#setup">Set up</a>
       <a class="web-link" href="#">Web app</a>
       <a class="hide-sm" href="https://github.com/Luminex28/PanNex">Source</a>
     </nav>
@@ -160,19 +171,61 @@
           <a class="file" data-asset="zip" href="https://github.com/Luminex28/PanNex/releases/latest">PanNex .zip <small>Download</small></a>
           <p class="note">Windows may say it “protected your PC” because the app isn't signed yet. Choose <b>More info</b>, then <b>Run anyway</b>.</p>
         </article>
+        <article class="card" data-os="phone">
+          <h3>Android and iPhone</h3>
+          <p>No download needed: PanNex runs in your phone's browser and installs to your home screen like an app.</p>
+          <a class="file web-link" href="#">Open pannex.vercel.app <small>Web app</small></a>
+          <p><b>Android (Chrome):</b> tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>
+          <b>iPhone (Safari):</b> tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="setup" id="setup">
+      <h2>Set it up</h2>
+      <p class="sub">Two minutes from download to your first budget.</p>
+      <div class="grid">
+        <article class="card">
+          <h3>Install the desktop app</h3>
+          <ol class="steps">
+            <li><b>Download</b> the file for your system from the list above.</li>
+            <li><b>Install or open it:</b>
+              <ul>
+                <li><b>Windows:</b> double-click <code>PanNex-Portable-….exe</code>. If Windows says it “protected your PC”, choose <b>More info</b>, then <b>Run anyway</b>.</li>
+                <li><b>Arch Linux:</b> <code>sudo pacman -U ~/Downloads/PanNex-*.pacman</code></li>
+                <li><b>Ubuntu, Debian, Mint:</b> <code>sudo apt install ~/Downloads/PanNex-*.deb</code></li>
+                <li><b>Other Linux:</b> make the AppImage executable (<code>chmod +x</code>) and run it.</li>
+              </ul>
+            </li>
+            <li><b>Open PanNex</b> from your app launcher (on Windows, from the .exe you downloaded).</li>
+            <li><b>Create an account.</b> On the desktop app it is stored only on this computer. Or tap <b>Try the demo</b> to look around with sample data.</li>
+            <li><b>Enter your monthly income.</b> PanNex builds a starter budget for needs, wants and savings that you can adjust, then shows you around the dashboard.</li>
+          </ol>
+        </article>
+        <article class="card" id="ai">
+          <h3>Turn on the AI <span class="tag">Optional</span></h3>
+          <p>PanNex works fully without AI. A free Google Gemini key adds the assistant, smarter categories, statement reading and voice input. On the web app it's already on.</p>
+          <ol class="steps">
+            <li><b>Get a free key:</b> go to <a href="https://aistudio.google.com/apikey" rel="noopener">aistudio.google.com/apikey</a>, sign in with Google, choose <b>Create API key</b> and copy it.</li>
+            <li><b>Open Account in PanNex:</b> click your name at the bottom of the left sidebar (on a narrow window, your initials at the top right).</li>
+            <li><b>Paste the key</b> under <b>AI (Gemini API key)</b> and choose <b>Save key</b>.</li>
+            <li><b>Done.</b> It says <b>“AI is on”</b> and works straight away, no restart needed.</li>
+          </ol>
+          <p class="note">The key is saved only on your computer (<code>~/.config/PanNex</code> on Linux, <code>%APPDATA%\PanNex</code> on Windows). While AI is on, the text you ask about and the expenses it needs are sent to Google Gemini to answer. Remove the key in Account at any time to go back to built-in rules.</p>
+        </article>
       </div>
     </section>
 
     <section class="faq" aria-label="Questions">
       <div><h3>Desktop app or website?</h3><p>The desktop app keeps everything on your computer. The website keeps your data in your account, so you can use it on your phone and share bills with your household.</p></div>
-      <div><h3>Do I need an AI key?</h3><p>No. PanNex works fully with built-in rules. Add a free Google Gemini key in Account to turn on the AI assistant and voice input.</p></div>
+      <div><h3>Do I need an AI key?</h3><p>No. PanNex works fully with built-in rules. Add a free Google Gemini key in Account to turn on the AI assistant and voice input: <a href="#ai">here's how</a>.</p></div>
       <div><h3>Is it financial advice?</h3><p>No. PanNex gives general budgeting help and explanations. It doesn't recommend investments.</p></div>
       <div><h3>How do I update?</h3><p>Download the new version and install it the same way. Your data is kept: it lives in your home folder, not in the app.</p></div>
     </section>
   </main>
 
   <footer>
-    <span>PanNex · a capstone project, 2026</span>
+    <span>PanNex · free and open source (MIT)</span>
     <span><a href="https://github.com/Luminex28/PanNex">Source on GitHub</a> · <a href="https://github.com/Luminex28/PanNex/releases">All versions</a></span>
   </footer>
 </div>
