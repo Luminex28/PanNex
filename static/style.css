@@ -1198,8 +1198,7 @@ body.welcome-page main { max-width: none; padding: 0; }
 .wz-mark { width: 88px; height: 88px; margin-bottom: 28px; overflow: visible; filter: drop-shadow(0 14px 28px rgba(0,66,37,.22)); }
 .wz-mark .tile { fill: #004225; transform-origin: 32px 32px; animation: wz-pop .7s cubic-bezier(.34,1.56,.64,1) both; }
 .wz-mark path { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: wz-draw .5s cubic-bezier(.65,0,.35,1) forwards; }
-.wz-mark .ivory { stroke: #f4eedd; stroke-width: 6; animation-delay: .35s; }
-.wz-mark .ivory + .ivory { animation-delay: .55s; }
+.wz-mark .ivory { stroke: #f4eedd; stroke-width: 6; animation-delay: .35s; animation-duration: .6s; }
 .wz-mark .gold { stroke: #cdb57f; stroke-width: 5; animation-delay: .7s; }
 .wz-mark .gold + .gold { animation-delay: .95s; animation-duration: .3s; }
 @keyframes wz-pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
