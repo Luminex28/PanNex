@@ -158,3 +158,6 @@ statement.py    CSV/PDF/screenshot statement import          mailer.py  reset em
 templates/      base.html + one page per task          static/  style.css, common.js, one JS file per page
 tests/          138 automated tests
 ```
+
+## License
+MIT. See [LICENSE](LICENSE). Free to use, change and share.
