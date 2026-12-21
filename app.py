@@ -42,7 +42,8 @@ ASSET_V = str(int(time.time()))  # changes on every deploy/restart so browsers f
 @app.context_processor
 def _asset_version():
     return {"asset_v": ASSET_V, "desktop": DESKTOP, "can_reset": not DESKTOP or mailer.configured(),
-            "google_client_id": "" if DESKTOP else GOOGLE_CLIENT_ID}
+            "google_client_id": "" if DESKTOP else GOOGLE_CLIENT_ID,
+            "upload_mb": statement.MAX_MB}
 
 
 def _secret_key():
@@ -50,6 +51,8 @@ def _secret_key():
     key = os.getenv("SECRET_KEY")
     if key:
         return key
+    if os.getenv("VERCEL"):
+        raise RuntimeError("Set SECRET_KEY in the Vercel project's environment variables.")
     path = os.path.join(os.path.dirname(db.DB_PATH) if not db.IS_PG else os.path.join(os.path.dirname(__file__), "data"), "secret.key")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if not os.path.exists(path):
@@ -60,7 +63,7 @@ def _secret_key():
 
 app.config.update(SECRET_KEY=_secret_key(), SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE") == "1", PERMANENT_SESSION_LIFETIME=timedelta(days=30),
-                  MAX_CONTENT_LENGTH=statement.MAX_BYTES + 512 * 1024)
+                  MAX_CONTENT_LENGTH=statement.MAX_BYTES + 256 * 1024)
 db.init_db()
 app.register_blueprint(accounts.bp)
 app.register_blueprint(split_routes.bp)

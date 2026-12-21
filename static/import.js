@@ -9,7 +9,8 @@ function busy(on, text) {
 
 async function upload(file) {
   if (!file) return;
-  if (file.size > 8 * 1024 * 1024) { toast("That file is over 8 MB", { kind: "bad" }); return; }
+  const maxMB = Number($("#drop")?.dataset.maxMb) || 8;
+  if (file.size > maxMB * 1024 * 1024) { toast(`That file is over ${maxMB} MB`, { kind: "bad" }); return; }
   const isCsv = /\.(csv|txt)$/i.test(file.name);
   busy(true, isCsv ? "Reading your statement and categorising every row…" : "Gemini is reading your statement. PDFs and screenshots take 10–30 seconds…");
   const fd = new FormData(); fd.append("file", file);

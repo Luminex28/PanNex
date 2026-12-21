@@ -8,10 +8,10 @@
 
 <div class="stack">
   <section class="card" id="pick">
-    <label class="drop" id="drop" for="file">
+    <label class="drop" id="drop" for="file" data-max-mb="{{ upload_mb }}">
       <span class="big-icon"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg></span>
       <b>Drop a file here or tap to choose</b>
-      <span class="muted small">CSV, PDF or a screenshot, up to 8 MB</span>
+      <span class="muted small">CSV, PDF or a screenshot, up to {{ upload_mb }} MB</span>
       <input type="file" id="file" accept=".csv,.txt,.pdf,image/png,image/jpeg,image/webp,image/heic" hidden>
     </label>
     <div class="import-actions">

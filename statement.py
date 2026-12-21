@@ -8,6 +8,7 @@ rule-based categoriser; PDFs and images need Gemini.
 import base64
 import csv
 import io
+import os
 import random
 import re
 from datetime import date, datetime, timedelta
@@ -16,7 +17,9 @@ import ai
 import db
 
 MAX_ROWS = 1000
-MAX_BYTES = 8 * 1024 * 1024
+# Vercel refuses request bodies over 4.5 MB, so uploads stop at 4 MB there; elsewhere (Render, desktop) 8 MB.
+MAX_MB = 4 if os.getenv("VERCEL") else 8
+MAX_BYTES = MAX_MB * 1024 * 1024
 FILE_TYPES = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp",
               "heic": "image/heic"}
 
@@ -311,7 +314,7 @@ def parse_statement(data: bytes, filename="", mime=""):
     if not data:
         raise StatementError("That file is empty.")
     if len(data) > MAX_BYTES:
-        raise StatementError("That file is over 8 MB. Export a shorter date range, or crop the screenshot.")
+        raise StatementError(f"That file is over {MAX_MB} MB. Export a shorter date range, or crop the screenshot.")
     kind, mime = _kind_of(filename, mime)
     engine = "rules"
     if kind == "csv":

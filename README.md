@@ -122,6 +122,21 @@ needs editing for a new version. To publish a release of the desktop app (needs 
 cd desktop && ./build.sh all && ./release.sh
 ```
 
+## Deploy on Vercel (free, recommended)
+Vercel starts the app in a second or two, where Render's free plan sleeps and takes up to a minute to wake.
+`vercel.json` runs the app in Singapore (`sin1`, next to a Neon database in ap-southeast-1) and leaves tests, the desktop
+app and the download page out of the bundle.
+1. vercel.com → Add New → Project → import the GitHub repo. Vercel detects Flask from `app.py`; no build settings needed.
+2. Environment variables (Settings → Environment Variables):
+   - `DATABASE_URL`: use Neon's **pooled** connection string (host contains `-pooler`), since Vercel runs several copies of the app
+   - `SECRET_KEY`: a long random value (`python -c "import secrets; print(secrets.token_hex(32))"`); the app won't start without it
+   - `COOKIE_SECURE=1`, `APP_TZ=Asia/Kolkata`, `PUBLIC_URL=https://<your-project>.vercel.app`
+   - optional: `GEMINI_API_KEY`, `BREVO_API_KEY` + `MAIL_FROM`, `GOOGLE_CLIENT_ID`
+3. Deploy, then add the new address under Authorised JavaScript origins of the Google OAuth client (if you use Google sign-in).
+
+Vercel refuses requests over 4.5 MB, so statement uploads are capped at 4 MB there (8 MB on Render and the desktop app).
+The free Hobby plan is for non-commercial use.
+
 ## Deploy on Render (free)
 1. Push this folder to a GitHub repo (`.env` and `data/` are git-ignored).
 2. render.com → New → Blueprint (uses `render.yaml`) or New → Web Service
