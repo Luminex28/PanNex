@@ -148,9 +148,14 @@ def _who():
     return (name or u["email"] or "Your account"), (name.split()[0] if name else ""), (u["email"] if name else "Personal account")
 
 
-def _page(name, template, title):
+def _needs_welcome():
+    """A brand-new account that has not been through the welcome flow yet (shown once, right after sign-up)."""
+    return bool(g.user) and not g.user["is_guest"] and g.user.get("onboarded") == 0
+
+
+def _page(name, template, title, tabs=True, **extra):
     full, first, sub = _who()
-    return render_template(template, page=name, title=title, tabs=TABS, categories=db.user_categories(), category_meta=db.category_meta(),
+    return render_template(template, **extra, page=name, title=title, tabs=TABS if tabs else None, categories=db.user_categories(), category_meta=db.category_meta(),
                            avatar=_avatar_letter(), avatar_photo=_avatar_photo(), ai_live=ai.gemini_enabled(), user_name=full, first_name=first, user_sub=sub)
 
 
@@ -170,7 +175,17 @@ def page_reset():
 
 @app.get("/")
 def index():
-    return _page("home", "home.html", "Dashboard")
+    if _needs_welcome():
+        return redirect("/welcome")
+    show_tour = bool(g.user) and not g.user["is_guest"] and g.user.get("onboarded") == 2   # once, after the welcome flow
+    return _page("home", "home.html", "Dashboard", show_tour=show_tour)
+
+
+@app.get("/welcome")
+def page_welcome():
+    if not _needs_welcome():
+        return redirect("/")
+    return _page("welcome", "welcome.html", "Welcome", tabs=False)
 
 
 @app.get("/add")
@@ -671,7 +686,36 @@ def api_budget_split():
         return err("Income must be a number.")
     if not math.isfinite(income) or not 1000 <= income <= 100_000_000:
         return err("Enter a monthly income of at least ₹1,000.")
-    split = ai.split_income(income)
+    shares = {}
+    for key in ("needs_pct", "wants_pct"):           # the user dragged the plan: whole percentages
+        if d.get(key) is not None:
+            try:
+                shares[key] = int(d[key])
+            except (TypeError, ValueError):
+                return err("Percentages must be whole numbers.")
+            if not 0 <= shares[key] <= 100:
+                return err("Percentages must be between 0 and 100.")
+    if shares.get("needs_pct", 50) + shares.get("wants_pct", 30) > 100:
+        return err("Needs and wants can't be more than 100% of your income.")
+    limits = None
+    if d.get("limits") is not None:                   # category limits the user typed
+        if not isinstance(d["limits"], dict):
+            return err("Limits must be a list of categories and amounts.")
+        known, limits = set(db.user_categories()), {}
+        for cat, amt in d["limits"].items():
+            if cat not in known:
+                return err(f"Unknown category: {cat}")
+            try:
+                v = float(amt)
+            except (TypeError, ValueError):
+                return err("Limits must be amounts in rupees.")
+            if not math.isfinite(v) or not 0 <= v <= income:
+                return err(f"The limit for {cat} must be between ₹0 and your income.")
+            limits[cat] = round(v)
+    split = ai.split_income(income, shares.get("needs_pct", 50) / 100 if "needs_pct" in shares else None,
+                            shares.get("wants_pct", 30) / 100 if "wants_pct" in shares else None, limits)
+    if split["needs"] + split["wants"] > income:
+        return err("Those limits add up to more than your income.")
     if d.get("save"):
         db.set_income(income)
         db.set_budgets({r["category"]: r["limit"] for r in split["categories"]})

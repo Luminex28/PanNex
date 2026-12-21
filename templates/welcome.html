@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block bodyclass %}welcome-page{% endblock %}
+{% block content %}
+{# Shown once, right after a new account is created. Four short screens, then into the dashboard. #}
+<div class="wz" id="wz" data-name="{{ first_name }}">
+  <header class="wz-top">
+    <button type="button" class="wz-icon" id="wz-back" aria-label="Back">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <ol class="wz-dots" id="wz-dots" aria-label="Setup progress"></ol>
+    <button type="button" class="wz-skip" id="wz-skip">Skip</button>
+  </header>
+
+  <div class="wz-stage" id="wz-stage">
+    <section class="wz-step" data-step="hello" aria-labelledby="h-hello">
+      <svg class="wz-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <rect class="tile" width="64" height="64" rx="16"/>
+        <path class="ivory" pathLength="1" d="M20 47V17h23"/>
+        <path class="ivory" pathLength="1" d="M20 31.5h11"/>
+        <path class="gold" pathLength="1" d="M30 47l7.5-8.5 5 4.5 9-11.5"/>
+        <path class="gold" pathLength="1" d="M45.5 31.5h6v6"/>
+      </svg>
+      <h1 class="wz-title" id="h-hello">Hello{{ ', ' ~ first_name if first_name }}</h1>
+      <p class="wz-sub">Let’s set up FinNex. It takes under a minute.</p>
+      <div class="wz-actions"><button type="button" class="wz-btn" data-next>Get started</button></div>
+    </section>
+
+    <section class="wz-step" data-step="income" aria-labelledby="h-income" hidden>
+      <h1 class="wz-title" id="h-income">What’s your monthly take-home pay?</h1>
+      <p class="wz-sub">We use it to build your budget.</p>
+      <label class="wz-money">
+        <span aria-hidden="true">₹</span>
+        <input id="wz-income" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Monthly take-home pay in rupees">
+      </label>
+      <p class="wz-hint" id="wz-income-hint">You can change it anytime on Plan.</p>
+      <div class="wz-actions">
+        <button type="button" class="wz-btn" id="wz-income-next" disabled>Continue</button>
+        <button type="button" class="wz-link" data-skip-income>I’ll add it later</button>
+      </div>
+    </section>
+
+    <section class="wz-step" data-step="plan" aria-labelledby="h-plan" hidden>
+      <h1 class="wz-title" id="h-plan">Here’s a plan</h1>
+      <p class="wz-sub" id="wz-plan-sub"></p>
+      <div class="wz-bar-wrap" id="wz-bar-wrap">
+        <div class="wz-bar" aria-hidden="true"><i class="n"></i><i class="w"></i><i class="s"></i></div>
+        <button type="button" class="wz-handle" id="wz-h1" role="slider" aria-label="Needs share of income" aria-valuemin="0" aria-valuemax="100" tabindex="-1"></button>
+        <button type="button" class="wz-handle" id="wz-h2" role="slider" aria-label="Needs and wants share of income; the rest is savings" aria-valuemin="0" aria-valuemax="100" tabindex="-1"></button>
+      </div>
+      <ul class="wz-split" id="wz-split">
+        <li><i class="n"></i><span>Needs<small>Rent, bills, groceries</small></span><b data-k="needs">₹0</b></li>
+        <li><i class="w"></i><span>Wants<small>Eating out, shopping, fun</small></span><b data-k="wants">₹0</b></li>
+        <li><i class="s"></i><span>Savings<small>What you keep</small></span><b data-k="savings">₹0</b></li>
+      </ul>
+      <button type="button" class="wz-link wz-adjust-btn" id="wz-adjust" aria-expanded="false" aria-controls="wz-adjust-panel">Adjust</button>
+      <div class="wz-adjust" id="wz-adjust-panel" hidden>
+        <p class="wz-hint">Drag the bar, or change any category.</p>
+        <ul class="wz-cats" id="wz-cats"></ul>
+        <button type="button" class="wz-link" id="wz-reset">Back to 50/30/20</button>
+      </div>
+      <div class="wz-actions">
+        <button type="button" class="wz-btn" id="wz-plan-yes">Use this plan</button>
+        <button type="button" class="wz-link" id="wz-plan-no">Not now</button>
+      </div>
+    </section>
+
+    <section class="wz-step" data-step="done" aria-labelledby="h-done" hidden>
+      <svg class="wz-check" viewBox="0 0 80 80" aria-hidden="true">
+        <circle cx="40" cy="40" r="36" pathLength="1"/>
+        <path d="M25 41l10 10 20-22" pathLength="1"/>
+      </svg>
+      <h1 class="wz-title" id="h-done">You’re all set</h1>
+      <p class="wz-sub" id="wz-done-sub">Your dashboard is ready.</p>
+      <div class="wz-actions">
+        <button type="button" class="wz-btn" data-finish="/?welcome=1">Go to my dashboard</button>
+        <div class="wz-alt"><button type="button" class="wz-link" data-finish="/add">Add my first expense</button><button type="button" class="wz-link" data-finish="/import">Import a statement</button></div>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='welcome.js', v=asset_v) }}"></script>{% endblock %}

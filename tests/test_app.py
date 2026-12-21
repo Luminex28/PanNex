@@ -512,6 +512,7 @@ class AuthTests(unittest.TestCase):
         r = c.post("/api/auth/signup", json={"name": "  Swetank   Pandey ", "email": "named@example.com", "password": "named pass 1"})
         self.assertEqual(r.status_code, 201)
         self.assertEqual(c.get("/api/me").get_json()["name"], "Swetank Pandey")   # extra spaces tidied
+        c.post("/api/me/onboarded")                                              # past the one-time welcome flow
         html = c.get("/").get_data(as_text=True)
         self.assertIn("Swetank Pandey", html)                                    # sidebar badge
         self.assertIn('data-name="Swetank"', html)                               # greeting uses the first name
@@ -1351,6 +1352,7 @@ class AccountRecoveryAndPhotoTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         url = r.get_json()["photo"]
         self.assertEqual(a.get(url).headers["Content-Type"], "image/jpeg")
+        a.post("/api/me/onboarded")
         self.assertIn(url, a.get("/").get_data(as_text=True))   # shown in the sidebar
         # a household member sees it through the group; a stranger can't
         g = a.post("/api/split/groups", json={"name": "Home", "people": 2, "names": ["Asha", "Ravi"]}).get_json()
@@ -1429,3 +1431,110 @@ class AccountRecoveryAndPhotoTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WelcomeFlowTests(unittest.TestCase):
+    """1.7.0: a new account sees the welcome flow once, right after sign-up; nobody else ever does."""
+
+    def _signup(self, email):
+        c = new_client(guest=False)
+        self.assertEqual(c.post("/api/auth/signup", json={"email": email, "password": "a-long-password-1", "name": "Neha"}).status_code, 201)
+        return c
+
+    def test_new_account_sees_it_once(self):
+        c = self._signup("wz1@example.test")
+        r = c.get("/")
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r.headers["Location"].endswith("/welcome"))
+        page = c.get("/welcome").get_data(as_text=True)
+        for needle in ('id="wz-income"', 'data-step="plan"', "Hello, Neha", "welcome.js"):
+            self.assertIn(needle, page)
+        self.assertNotIn('class="tabbar"', page)                       # no app navigation during setup
+        self.assertEqual(c.get("/split").status_code, 200)              # an invite link still works before finishing
+        self.assertEqual(c.post("/api/me/onboarded").status_code, 200)
+        self.assertEqual(c.get("/").status_code, 200)                   # done: straight to the dashboard
+        self.assertEqual(c.get("/welcome").status_code, 302)            # and never again
+        c.post("/api/auth/logout")
+        c.post("/api/auth/login", json={"email": "wz1@example.test", "password": "a-long-password-1"})
+        self.assertEqual(c.get("/").status_code, 200)                   # not after signing in again either
+
+    def test_guests_and_older_accounts_skip_it(self):
+        g = new_client()
+        self.assertEqual(g.get("/").status_code, 200)
+        self.assertEqual(g.get("/welcome").status_code, 302)
+        c = self._signup("wz2@example.test")
+        with db.conn() as k:                                            # an account from before 1.7.0 has no flag
+            k.execute("UPDATE users SET onboarded=NULL WHERE email=?", ("wz2@example.test",))
+        self.assertEqual(c.get("/").status_code, 200)
+
+    def test_upgraded_guest_keeps_going(self):
+        g = new_client()
+        self.assertEqual(g.post("/api/auth/signup", json={"email": "wz3@example.test", "password": "a-long-password-1", "name": "Om"}).status_code, 201)
+        self.assertEqual(g.get("/").status_code, 200)                   # already knows the app; their demo data stays
+
+    def test_plan_from_the_welcome_flow(self):
+        c = self._signup("wz4@example.test")
+        r = c.post("/api/budget/split", json={"income": 40000, "save": True}).get_json()
+        self.assertTrue(r["saved"])
+        self.assertEqual(c.get("/api/income").get_json()["income"], 40000)
+        self.assertEqual(c.post("/api/me/onboarded", headers={"X-BB": ""}).status_code, 403)   # CSRF header still required
+
+
+class NewAccountForecastTests(unittest.TestCase):
+    """1.7.0: an account opened mid-month is forecast from its plan, not from days before it existed."""
+
+    def test_savings_follow_the_plan_for_a_new_account(self):
+        c = new_client(guest=False)
+        c.post("/api/auth/signup", json={"email": "fc1@example.test", "password": "a-long-password-1", "name": "Ira"})
+        c.post("/api/budget/split", json={"income": 45000, "save": True})
+        s = c.get("/api/summary").get_json()
+        if s["days_elapsed"] > 1:   # on the 1st there is nothing before the account to ignore
+            self.assertEqual(s["forecast_basis"], "plan")
+            v = c.get("/api/savings").get_json()
+            self.assertLess(v["this_month"], 45000)                    # not "you'll save everything"
+            self.assertAlmostEqual(v["this_month"], 45000 - s["cap"], delta=50)
+
+
+class TourAndAdjustTests(unittest.TestCase):
+    """1.7.0: the Dashboard tour follows the welcome flow once; the suggested plan can be adjusted before saving."""
+
+    def _signup(self, email):
+        c = new_client(guest=False)
+        c.post("/api/auth/signup", json={"email": email, "password": "a-long-password-1", "name": "Kabir"})
+        return c
+
+    def test_tour_once_after_welcome(self):
+        c = self._signup("tour1@example.test")
+        self.assertNotIn("tour.js", c.get("/", follow_redirects=True).get_data(as_text=True))   # welcome first
+        c.post("/api/me/onboarded")                                         # welcome done
+        self.assertIn("tour.js", c.get("/").get_data(as_text=True))       # the tour runs on the Dashboard
+        self.assertIn("tour.js", c.get("/").get_data(as_text=True))       # still due until it is finished or skipped
+        c.post("/api/me/onboarded", json={"step": "tour"})
+        self.assertNotIn("tour.js", c.get("/").get_data(as_text=True))    # never again
+        self.assertEqual(c.get("/welcome").status_code, 302)
+        g = new_client()
+        self.assertNotIn("tour.js", g.get("/").get_data(as_text=True))    # demo accounts never get it
+        g.post("/api/me/onboarded")
+        self.assertNotIn("tour.js", g.get("/").get_data(as_text=True))    # and a stray call can't start it
+
+    def test_adjusted_shares(self):
+        c = self._signup("adj1@example.test")
+        r = c.post("/api/budget/split", json={"income": 50000, "needs_pct": 60, "wants_pct": 15}).get_json()
+        self.assertEqual((r["needs_pct"], r["wants_pct"]), (60, 15))
+        self.assertLessEqual(r["needs"], 30000); self.assertGreater(r["needs"], 29000)
+        self.assertGreaterEqual(r["savings"], 50000 * 0.25)
+        for bad in ({"needs_pct": 80, "wants_pct": 30}, {"needs_pct": -5}, {"wants_pct": "lots"}):
+            self.assertEqual(c.post("/api/budget/split", json={"income": 50000, **bad}).status_code, 400)
+
+    def test_typed_limits_are_saved(self):
+        c = self._signup("adj2@example.test")
+        base = c.post("/api/budget/split", json={"income": 40000}).get_json()
+        limits = {x["category"]: x["limit"] for x in base["categories"]}
+        limits["Food & Dining"] = 7000
+        r = c.post("/api/budget/split", json={"income": 40000, "limits": limits, "save": True}).get_json()
+        self.assertTrue(r["saved"])
+        self.assertEqual(c.get("/api/budgets").get_json()["Food & Dining"], 7000)
+        self.assertEqual(c.post("/api/budget/split", json={"income": 40000, "limits": {"Food & Dining": 90000}}).status_code, 400)
+        self.assertEqual(c.post("/api/budget/split", json={"income": 40000, "limits": {"Yachts": 100}}).status_code, 400)
+        over = {k: 10000 for k in limits}                                    # adds up to more than the income
+        self.assertEqual(c.post("/api/budget/split", json={"income": 40000, "limits": over}).status_code, 400)

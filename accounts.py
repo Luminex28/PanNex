@@ -213,6 +213,19 @@ def api_me():
     return jsonify({**_public_user(g.user), "expense_count": db.count_expenses(), "custom_category_count": len(db.list_custom_categories())})
 
 
+@bp.post("/api/me/onboarded")
+def api_onboarded():
+    """The welcome flow is finished or skipped (then the Dashboard tour is next), or {"step": "tour"}: the tour is done too.
+    Either way it never comes back."""
+    step = (request.get_json(silent=True) or {}).get("step")
+    current = g.user.get("onboarded")
+    if step == "tour" or current in (None, 1):
+        db.mark_onboarded(g.user["id"], 1)
+    else:
+        db.mark_onboarded(g.user["id"], 2)
+    return jsonify({"ok": True})
+
+
 @bp.put("/api/me/name")
 def api_set_name():
     if g.user["is_guest"]:

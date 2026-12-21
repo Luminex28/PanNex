@@ -331,7 +331,8 @@ _SCHEMA = _schema(IS_PG)
 
 
 _ACCOUNT_COLUMNS = (("users", "google_sub", "TEXT"), ("users", "photo_at", "TEXT"),   # Google sign-in, profile photo
-                    ("users", "email_verified", "INTEGER"))                         # set once the owner of the email has proven it
+                    ("users", "email_verified", "INTEGER"),                         # set once the owner of the email has proven it
+                    ("users", "onboarded", "INTEGER"))   # 0 = welcome flow to show, 2 = Dashboard tour to show, NULL/1 = done
 _HOUSEHOLD_COLUMNS = (("split_members", "account_id", "INTEGER"), ("split_members", "invite_code", "TEXT"),
                       ("split_members", "invite_expires", "TEXT"), ("split_expenses", "added_by", "INTEGER"),
                       ("split_shares", "personal_expense_id", "INTEGER"))
@@ -375,8 +376,10 @@ def _new_token():
 def create_user(email=None, password_hash=None, is_guest=False, name=None):
     """Create a user with default budgets; guests also get ~2 months of dummy expenses."""
     with conn() as c:
-        user_id = c.insert("INSERT INTO users(email, password_hash, is_guest, voice_token, created_at, monthly_income, name) VALUES (?,?,?,?,?,?,?)",
-                           (email, password_hash, 1 if is_guest else 0, _new_token(), _now(), DEMO_INCOME if is_guest else None, name))
+        # only a brand-new real account gets the welcome flow (0); guests and accounts from before it existed stay NULL
+        user_id = c.insert("INSERT INTO users(email, password_hash, is_guest, voice_token, created_at, monthly_income, name, onboarded) VALUES (?,?,?,?,?,?,?,?)",
+                           (email, password_hash, 1 if is_guest else 0, _new_token(), _now(), DEMO_INCOME if is_guest else None, name,
+                            None if is_guest else 0))
         c.many("INSERT INTO budgets(user_id, category, monthly_limit) VALUES (?,?,?)",
                [(user_id, k, v) for k, v in DEFAULT_BUDGETS.items()])
         if is_guest:
@@ -403,6 +406,12 @@ def upgrade_guest(user_id, email, password_hash, name=None):
     with conn() as c:
         c.execute("UPDATE users SET email=?, password_hash=?, is_guest=0, name=? WHERE id=? AND is_guest=1",
                   (email, password_hash, name, user_id))
+
+
+def mark_onboarded(user_id, state=1):
+    """0 = welcome flow not seen, 2 = welcome done and the Dashboard tour still to show, 1 (or NULL) = all done."""
+    with conn() as c:
+        c.execute("UPDATE users SET onboarded=? WHERE id=?", (state, user_id))
 
 
 def get_user_by_google(sub):

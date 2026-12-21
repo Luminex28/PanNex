@@ -1,40 +1,3 @@
-// ---------- onboarding: divide the income into budgets as the user types ----------
-let splitTimer, lastSplit = null;
-function drawSplit(sp, saved) {
-  const box = $("#ob-split");
-  if (!sp) { box.hidden = true; return; }
-  const pct = (n) => Math.round((n / sp.income) * 100);
-  const group = (kind) => sp.categories.filter((c) => c.kind === kind).map((c) =>
-    `<div class="split-row">${catIcon(c.category, "icon mini")}<span>${esc(c.category)}</span><b>${inr(c.limit)}</b></div>`).join("");
-  box.innerHTML = `
-    <div class="split-bar" aria-hidden="true"><i class="n" style="flex:${sp.needs}"></i><i class="w" style="flex:${sp.wants}"></i><i class="s" style="flex:${Math.max(sp.savings, 0)}"></i></div>
-    <div class="split-sum"><span><i class="n"></i>Needs <b>${inr(sp.needs)}</b> ${pct(sp.needs)}%</span><span><i class="w"></i>Wants <b>${inr(sp.wants)}</b> ${pct(sp.wants)}%</span><span><i class="s"></i>Savings <b>${inr(sp.savings)}</b> ${pct(sp.savings)}%</span></div>
-    <div class="split-cols"><div><div class="split-h">Needs</div>${group("need")}</div><div><div class="split-h">Wants</div>${group("want")}</div></div>
-    <div class="split-actions">${saved
-      ? `<span class="saved">${ico("check-circle")} Budgets set. Change any limit on the Plan page.</span><a class="btn small" href="/budgets">Open Plan</a>`
-      : `<button class="btn small primary" id="ob-save">${ico("check")} Use these budgets</button><span class="muted small">You can change any of them later.</span>`}</div>`;
-  box.hidden = false;
-  const save = $("#ob-save");
-  if (save) save.onclick = async () => {
-    save.disabled = true;
-    try {
-      lastSplit = await api("/api/budget/split", { method: "POST", body: JSON.stringify({ income: sp.income, save: true }) });
-      drawSplit(lastSplit, true);
-      $("#step1-badge").innerHTML = ico("check"); $("#income-step").classList.add("done");
-      toast("Budgets set from your income", { sub: `${inr(lastSplit.needs + lastSplit.wants)} a month, ${inr(lastSplit.savings)} to save` });
-    } catch (e) { toast(e.message, { kind: "bad" }); save.disabled = false; }
-  };
-}
-$("#ob-income")?.addEventListener("input", (e) => {
-  clearTimeout(splitTimer);
-  const v = Number(e.target.value);
-  if (!v || v < 1000) { drawSplit(null); return; }
-  splitTimer = setTimeout(async () => {
-    try { lastSplit = await api("/api/budget/split", { method: "POST", body: JSON.stringify({ income: v }) }); drawSplit(lastSplit, false); }
-    catch (_) { /* keep typing */ }
-  }, 300);
-});
-
 // FinNex Dashboard: KPI cards (balance, expenses, savings), spending pace chart, recent activity, pacing, unusual spending, bills.
 const now = new Date();
 $("#today").textContent = now.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -96,7 +59,7 @@ function drawRecent() {
       <div class="txt"><span class="t">${esc(r.description)}</span>
         <span class="m"><span>${esc(r.date === S.today ? "Today" : dayShort(r.date))}</span></span></div>
       <div class="r"><span class="amt">−${inr(r.amount)}</span></div></div>`).join("")
-    || `<div class="empty" style="padding:28px 0">Nothing here yet.</div>`;
+    || `<div class="empty" style="padding:28px 0">Nothing yet. <a href="/add">Add your first expense</a></div>`;
   $("#recent-count").textContent = `${S.txn_count} this month`;
 }
 $("#tx-filter").addEventListener("click", (e) => {
@@ -108,10 +71,6 @@ $("#tx-filter").addEventListener("click", (e) => {
 async function load() {
   const [s, rows] = await Promise.all([api("/api/summary"), api("/api/expenses?limit=40")]);
   S = s; RECENT = rows;
-  const fresh = s.txn_count === 0 && !s.prev_month_total;  // brand-new account: show onboarding instead of empty charts
-  $("#welcome").hidden = !fresh;
-  $("#dash").hidden = fresh;
-  if (fresh) return false;
 
   const daysLeft = s.days_in_month - s.days_elapsed;
   const ch = s.change_vs_last_month_pct;
@@ -155,7 +114,8 @@ async function load() {
 
   // pacing
   const note = $("#pace-note");
-  note.hidden = s.is_current && s.days_elapsed < 7;   // a few days in, the pace says little yet
+  // a few days in the pace says little yet; with nothing spent and the plan as the estimate there is nothing to say either
+  note.hidden = (s.is_current && s.days_elapsed < 7) || Math.abs(diff) < 1 || !s.total_spent;
   note.className = "note " + (diff > 0 ? "bad" : "good");
   note.innerHTML = diff > 0 ? `${ico("alert")}<div><b class="t">Heading ${inr(diff)} over budget</b></div>`
     : `${ico("check-circle")}<div><b class="t">On track, about ${inr(-diff)} under budget</b></div>`;
@@ -228,11 +188,17 @@ async function loadSavings() {
   } catch (_) { $("#k3-v").textContent = "–"; $("#k3-s").textContent = "Not available right now"; }
 }
 
-load().then((hasData) => { if (hasData) { loadPacingSplit(); loadBills(); loadSavings(); } });
+load().then(() => { loadPacingSplit(); loadBills(); loadSavings(); });
+
+// Arriving from the welcome flow: the dashboard settles in, card by card
+if (new URLSearchParams(location.search).has("welcome")) {
+  document.body.classList.add("arrive");
+  history.replaceState(null, "", "/");
+}
 
 // Coming back to the app after a while: refresh the numbers (shared bills from your home may have arrived)
 let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) hiddenAt = Date.now();
-  else if (Date.now() - hiddenAt > 15000) load().then((hasData) => { if (hasData) { loadPacingSplit(); loadBills(); loadSavings(); } }).catch(() => {});
+  else if (Date.now() - hiddenAt > 15000) load().then(() => { loadPacingSplit(); loadBills(); loadSavings(); }).catch(() => {});
 });

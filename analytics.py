@@ -1,6 +1,6 @@
 """Spending analysis: totals, budget status, alerts, projections."""
 import calendar
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import db
 from money import inr as _inr
@@ -16,7 +16,7 @@ def prev_month_key(d: date) -> str:
     return month_key(d.replace(day=1) - timedelta(days=1))
 
 
-def forecast(rows, budgets, settings, month, days_elapsed, days_in_month, is_current, prev_rows=()):
+def forecast(rows, budgets, settings, month, days_elapsed, days_in_month, is_current, prev_rows=(), tracked_days=None):
     """Month-end spending, with fixed costs kept apart from day-to-day spending.
 
     Fixed costs (recurring bills, and categories marked Fixed on the Plan page) are counted once: what has
@@ -43,18 +43,22 @@ def forecast(rows, budgets, settings, month, days_elapsed, days_in_month, is_cur
     # what the limits leave for day-to-day spending once fixed costs are covered
     cap = settings.get("cap") or sum(budgets.values())
     variable_budget = max(cap - fixed_expected, 0) if cap else 0
+    # an account opened partway through the month has only been recording since then (welcome flow, 1.7.0)
+    days = min(days_elapsed, tracked_days) if tracked_days else days_elapsed
     if not is_current or not days_elapsed:
         variable_expected, basis = variable_spent, "actual"
-    elif days_elapsed >= 7:
-        variable_expected, basis = variable_spent / days_elapsed * days_in_month, "pace"
+    elif days < 7 and not prev_rows and variable_budget:   # new here: the plan says more than a few days of records
+        variable_expected, basis = max(variable_spent, variable_budget), "plan"
+    elif days >= 7:
+        variable_expected, basis = variable_spent / days * days_in_month, "pace"
     elif variable_budget:
-        pace = variable_spent / days_elapsed * days_in_month
+        pace = variable_spent / days * days_in_month
         variable_expected, basis = max(variable_spent, min(pace, variable_budget)), "plan"
     elif prev_rows:  # no room left in the limits: a usual month says more than two days do
         prev_var = sum(r["amount"] for r in prev_rows if not is_fixed(r))
         variable_expected, basis = max(variable_spent, prev_var), "usual"
     else:
-        variable_expected, basis = variable_spent / days_elapsed * days_in_month, "pace"
+        variable_expected, basis = variable_spent / days * days_in_month, "pace"
     return {"fixed_spent": fixed_spent, "fixed_due": fixed_due, "fixed_expected": fixed_expected,
             "variable_spent": variable_spent, "variable_expected": variable_expected, "variable_budget": variable_budget,
             "expected": fixed_expected + variable_expected, "basis": basis, "is_fixed": is_fixed}
@@ -88,7 +92,17 @@ def summary(month=None):
     settings = db.get_settings()
     cap = settings["cap"] or budget_total
     prev_rows = db.month_rows(prev_month_key(date(y, m, 1)))
-    fc = forecast(rows, budgets, settings, month, days_elapsed, days_in_month, is_current, prev_rows)
+    tracked = None
+    if is_current:   # days since the account was opened, when that was this month
+        u = db.get_user(db.uid()) or {}
+        try:
+            opened = datetime.fromisoformat(str(u.get("created_at") or "")[:19]).date()
+            first = min((date.fromisoformat(r["date"][:10]) for r in rows), default=opened)   # demo data predates the account
+            opened = min(opened, first)
+            tracked = (t - opened).days + 1 if opened > date(y, m, 1) else None
+        except ValueError:
+            tracked = None
+    fc = forecast(rows, budgets, settings, month, days_elapsed, days_in_month, is_current, prev_rows, tracked)
     projected = fc["expected"]
     var_by_day = {}
     for r in rows:

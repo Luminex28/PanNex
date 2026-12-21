@@ -13,18 +13,6 @@
   </div>
 </section>
 
-<section class="card empty-state" id="welcome" hidden>
-  <div class="big-icon">{{ i('smile') }}</div>
-  <h2>Welcome to FinNex{{ ', ' ~ first_name if first_name }}</h2>
-  <ol class="steps">
-    <li class="income-step" id="income-step"><span id="step1-badge">1</span><div><b>Enter your monthly income</b><br>
-      <div class="income-row"><input class="field" id="ob-income" type="number" inputmode="numeric" min="1000" step="500" placeholder="Monthly take-home ₹" aria-label="Monthly take-home income"></div>
-      <div id="ob-split" hidden></div></div></li>
-    <li><span>2</span><div><b>Add your first expense</b></div><a class="btn small primary" href="/add">Add</a></li>
-    <li><span>3</span><div><b>Or import a statement</b></div><a class="btn small" href="/import">Import</a></li>
-  </ol>
-</section>
-
 <div id="dash">
   <section class="kpis" aria-label="This month">
     <a class="card kpi" href="/budgets#money">
@@ -94,4 +82,5 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='home.js', v=asset_v) }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='home.js', v=asset_v) }}"></script>
+{% if show_tour %}<script src="{{ url_for('static', filename='tour.js', v=asset_v) }}"></script>{% endif %}{% endblock %}

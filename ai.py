@@ -702,27 +702,33 @@ _WANT_WEIGHTS = {"Food & Dining": 40, "Shopping": 25, "Entertainment": 20, "Othe
 NEEDS_SHARE, WANTS_SHARE = 0.50, 0.30  # the remaining 20% is savings
 
 
-def split_income(income):
+def split_income(income, needs_share=None, wants_share=None, limits=None):
     """Divide a monthly income into a limit per category with the 50/30/20 guide: 50% needs, 30% wants, 20% savings.
-    Custom categories get a small share of their half. Limits round down to ₹100 so the total never exceeds the plan."""
+    Custom categories get a small share of their half. Limits round down to ₹100 so the total never exceeds the plan.
+    `needs_share`/`wants_share` (0..1) replace 50/30 when the user drags the plan; `limits` ({category: ₹}) replaces
+    individual category limits the user typed, and the totals follow from them."""
     income = float(income or 0)
     if income <= 0:
         return None
+    needs_share = NEEDS_SHARE if needs_share is None else needs_share
+    wants_share = WANTS_SHARE if wants_share is None else wants_share
     groups = {"need": {}, "want": {}}
     for c in db.user_categories():
         kind = analytics.need_or_want(c)
         weights = _NEED_WEIGHTS if kind == "need" else _WANT_WEIGHTS
         groups[kind][c] = weights.get(c, 8)
     rows = []
-    for kind, share in (("need", NEEDS_SHARE), ("want", WANTS_SHARE)):
+    for kind, share in (("need", needs_share), ("want", wants_share)):
         pot, total_w = income * share, sum(groups[kind].values())
         for c, w in groups[kind].items():
             limit = int(pot * w / total_w // 100 * 100)
+            if limits and c in limits:
+                limit = int(limits[c])
             rows.append({"category": c, "kind": kind, "limit": limit, "pct": round(limit / income * 100, 1)})
     needs = sum(r["limit"] for r in rows if r["kind"] == "need")
     wants = sum(r["limit"] for r in rows if r["kind"] == "want")
     return {"income": round(income), "needs": needs, "wants": wants, "savings": round(income - needs - wants),
-            "categories": rows}
+            "needs_pct": round(needs_share * 100), "wants_pct": round(wants_share * 100), "categories": rows}
 
 
 def budget_baseline(income=None):
