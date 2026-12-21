@@ -237,7 +237,11 @@ def _gemini(prompt, system=SYSTEM_PROMPT, json_mode=False, timeout=8, parts=None
                 continue
             break
         r.raise_for_status()
-        text = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+        # Gemini can split one answer across several parts; keep all of them (but not thought summaries).
+        parts_out = r.json()["candidates"][0]["content"]["parts"]
+        text = "".join(p.get("text", "") for p in parts_out if not p.get("thought")).strip()
+        if not text:
+            raise ValueError("empty reply")
         return text if json_mode else re.sub(r"\*\*|__|`", "", text)  # the UI renders plain text
     except Exception as exc:  # network, quota, bad key, safety block...
         log.warning("Gemini call failed, using fallback: %s", exc)

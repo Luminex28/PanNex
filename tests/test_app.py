@@ -190,6 +190,14 @@ class PlainTextTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}), mock.patch.object(ai.requests, "post", return_value=resp):
             self.assertEqual(ai._gemini("hi"), "Watch Food spending")
 
+    def test_reply_split_across_parts_is_joined(self):
+        resp = mock.Mock(status_code=200)
+        resp.raise_for_status.return_value = None
+        resp.json.return_value = {"candidates": [{"content": {"parts": [
+            {"text": "thinking...", "thought": True}, {"text": "You are doing"}, {"text": " a great job."}]}}]}
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}), mock.patch.object(ai.requests, "post", return_value=resp):
+            self.assertEqual(ai._gemini("hi"), "You are doing a great job.")
+
 
 class RegressionTests(unittest.TestCase):
     def setUp(self):
