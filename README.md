@@ -5,7 +5,8 @@ expenses by typing them like a message ("coffee 80 and lunch 200"); see what's l
 save on one screen; split bills with the people you live with. Amounts are in rupees and the assistant explains money
 basics in plain language.
 
-- **Web app:** https://pannex.vercel.app (installs to your phone's home screen)
+- **Website:** https://pannex.vercel.app (what PanNex is, plus downloads)
+- **Web app:** https://pannex.vercel.app/app (installs to your phone's home screen)
 - **Desktop app for Linux and Windows:** https://luminex28.github.io/PanNex/ (everything stays on your computer)
 - **Releases:** https://github.com/Luminex28/PanNex/releases
 
@@ -14,7 +15,7 @@ No ads, no trackers, no bank login. PanNex gives general budgeting help, not inv
 ## Features
 | Feature | Where |
 |---|---|
-| **First-run setup**: enter your monthly income, get a needs / wants / savings plan you can adjust, then a short tour of the dashboard | `/welcome`, `static/welcome.js`, `static/tour.js` |
+| **First-run setup**: enter your monthly income, get a needs / wants / savings plan you can adjust, then a short tour of the dashboard | `/app/welcome`, `static/welcome.js`, `static/tour.js` |
 | Expense categorisation, including several expenses in one sentence | `ai.categorize`, `ai.parse_expenses` (Gemini, rule-based fallback), Add page |
 | Monthly budgets per category, with your own categories (name, icon, colour, need or want, fixed) | Plan page, `/api/plan`, `POST /api/categories` |
 | **Monthly money**: income and a spending cap the category limits add up to; what's left is shared between savings goals | Plan page, `/api/plan`, `/api/savings/move` |
@@ -29,9 +30,9 @@ No ads, no trackers, no bank login. PanNex gives general budgeting help, not inv
 | **Assistant**: questions about your own spending, plus a Learn mode for money basics (emergency fund, compound interest, credit scores, safe UPI, SIPs). Requests for stock or investment picks are declined | Assistant page, `/api/chat`, `ai.classify_question` |
 | Voice input for expenses and questions | Mic on the Add and Assistant pages |
 | Recurring bills, posted once a month | Plan page, `/api/recurring` |
-| **Split bills** with flatmates or family: equal split among whoever takes part, who-paid-what record, fewest repayments to settle up; your share is logged as your own expense | `/split`, `/api/split/...` |
-| **Households**: invite people with an 8-letter code (valid 7 days, works once). Everyone adds shared expenses; nobody sees anyone else's income, personal expenses or budgets | `/split`, `/api/split/join` |
-| Accounts: email and password, Continue with Google, password reset by email, profile photo, demo mode with sample data | `/login`, `accounts.py` |
+| **Split bills** with flatmates or family: equal split among whoever takes part, who-paid-what record, fewest repayments to settle up; your share is logged as your own expense | `/app/split`, `/api/split/...` |
+| **Households**: invite people with an 8-letter code (valid 7 days, works once). Everyone adds shared expenses; nobody sees anyone else's income, personal expenses or budgets | `/app/split`, `/api/split/join` |
+| Accounts: email and password, Continue with Google, password reset by email, profile photo, demo mode with sample data | `/app/login`, `accounts.py` |
 | Edit expenses, export CSV | Expenses page, `/api/export.csv` |
 | Install on a phone (PWA) | `manifest.webmanifest`, `sw.js` |
 

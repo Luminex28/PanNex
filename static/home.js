@@ -59,7 +59,7 @@ function drawRecent() {
       <div class="txt"><span class="t">${esc(r.description)}</span>
         <span class="m"><span>${esc(r.date === S.today ? "Today" : dayShort(r.date))}</span></span></div>
       <div class="r"><span class="amt">−${inr(r.amount)}</span></div></div>`).join("")
-    || `<div class="empty" style="padding:28px 0">Nothing yet. <a href="/add">Add your first expense</a></div>`;
+    || `<div class="empty" style="padding:28px 0">Nothing yet. <a href="/app/add">Add your first expense</a></div>`;
   $("#recent-count").textContent = `${S.txn_count} this month`;
 }
 $("#tx-filter").addEventListener("click", (e) => {
@@ -148,7 +148,7 @@ function drawUnusual(flags) {
   $("#un-count").className = "badge " + (serious.length ? "bad" : "good");
   $("#un-top").textContent = flags.length ? (serious[0] || flags[0]).title : "Nothing unusual";
   $("#un-body").innerHTML = flags.slice(0, 5).map((f) => `<div class="uflag"><div class="row"><b>${esc(f.title)}</b><span class="badge ${f.severity === "high" ? "bad" : ""}">${FLAG_LABEL[f.type] || "Flag"}</span></div><p>${esc(f.why)}</p></div>`).join("")
-    + (flags.length ? `<a class="more" href="/insights#flags-card">See all ${flags.length} on Insights ${ico("arrow-right")}</a>` : ``);
+    + (flags.length ? `<a class="more" href="/app/insights#flags-card">See all ${flags.length} on Insights ${ico("arrow-right")}</a>` : ``);
 }
 try { if (localStorage.getItem("fx-unusual-open") === "1") $("#unusual").open = true; } catch (_) {}
 $("#unusual").addEventListener("toggle", (e) => { try { localStorage.setItem("fx-unusual-open", e.target.open ? "1" : "0"); } catch (_) {} });
@@ -193,7 +193,7 @@ load().then(() => { loadPacingSplit(); loadBills(); loadSavings(); });
 // Arriving from the welcome flow: the dashboard settles in, card by card
 if (new URLSearchParams(location.search).has("welcome")) {
   document.body.classList.add("arrive");
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", "/app");
 }
 
 // Coming back to the app after a while: refresh the numbers (shared bills from your home may have arrived)

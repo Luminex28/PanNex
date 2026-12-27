@@ -11,7 +11,7 @@ async function load() {
     <div style="font-size:20px;font-weight:700;font-family:var(--head)">${me.is_guest ? "Demo account" : esc(me.name || me.email)}</div>
     ${!me.is_guest && me.name ? `<div class="muted small">${esc(me.email)}</div>` : ""}
     <div class="muted small">${me.is_guest ? "Sample data. Deleted when you sign out or after 7 days." : "Member since " + since}</div>
-    ${me.is_guest ? `<a class="btn primary" href="/login?mode=signup" style="margin-top:8px">Create an account to keep your data</a>` : ""}`;
+    ${me.is_guest ? `<a class="btn primary" href="/app/login?mode=signup" style="margin-top:8px">Create an account to keep your data</a>` : ""}`;
   $("#stats").innerHTML = `<div class="kv"><span>Expenses logged</span><b>${me.expense_count}</b></div>
     <div class="kv"><span>Custom categories</span><b>${me.custom_category_count}</b></div>`;
   $("#pw-sec").hidden = me.is_guest;
@@ -25,7 +25,7 @@ async function load() {
   $("#name-sec").hidden = me.is_guest;
   $("#name-form").name.value = me.name || "";
   $("#actions").innerHTML =
-    link("Categories, budgets and goals", "Manage on the Plan page", "/budgets")
+    link("Categories, budgets and goals", "Manage on the Plan page", "/app/budgets")
     + `<a class="li" href="/api/export.csv" download style="color:inherit"><span class="txt"><span class="t">Export all expenses</span><span class="s">Download a CSV file</span></span><span class="muted">↓</span></a>`
     + (me.is_guest ? row("Reload sample data", "Replaces everything in this demo", "reset", "danger-row") : "")
     + row(me.is_guest ? "Sign out and delete demo" : "Sign out", "", "logout")
@@ -36,7 +36,7 @@ $("#actions").addEventListener("click", async (e) => {
   const id = e.target.closest("button.li")?.id; if (!id) return;
   try {
     if (id === "logout") {
-      if (!me.is_guest || confirm("Signing out deletes this demo account and its data. Continue?")) { await api("/api/auth/logout", { method: "POST" }); location.href = "/login"; }
+      if (!me.is_guest || confirm("Signing out deletes this demo account and its data. Continue?")) { await api("/api/auth/logout", { method: "POST" }); location.href = "/app/login"; }
     } else if (id === "reset") {
       if (!confirm("Reload the sample data? Your changes will be replaced.")) return;
       await api("/api/reset-demo", { method: "POST" }); toast("Sample data reloaded"); load();
@@ -44,7 +44,7 @@ $("#actions").addEventListener("click", async (e) => {
       const pw = prompt(me.has_password ? "Enter your password to permanently delete your account and all its data:"
         : "Type your email address to permanently delete your account and all its data:");
       if (pw === null) return;
-      await api("/api/me", { method: "DELETE", body: JSON.stringify(me.has_password ? { password: pw } : { confirm: pw }) }); location.href = "/login";
+      await api("/api/me", { method: "DELETE", body: JSON.stringify(me.has_password ? { password: pw } : { confirm: pw }) }); location.href = "/app/login";
     }
   } catch (err) { toast(err.message, { kind: "bad" }); }
 });
@@ -60,7 +60,7 @@ $("#pw-form").addEventListener("submit", async (e) => {
 });
 load().then(() => {
   if (new URLSearchParams(location.search).get("pw") !== "cleared") return;
-  history.replaceState(null, "", "/account");
+  history.replaceState(null, "", "/app/account");
   toast("Google is now linked", { sub: "For safety the old password was removed and other devices were signed out. Set a new one below if you want one.", ms: 9000 });
   $("#pw-sec").scrollIntoView({ block: "center" });
 });

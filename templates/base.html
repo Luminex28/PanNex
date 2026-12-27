@@ -22,17 +22,18 @@
 {% set nav_icons = {'home': 'i-home', 'insights': 'i-chart', 'add': 'i-plus', 'expenses': 'i-list', 'assistant': 'i-chat'} %}
 {% if tabs %}
 <aside class="sidebar" aria-label="Sidebar">
-  <a class="logo" href="/">{% include "_logo.html" %}<span><span class="logo-word">Pan<span class="nex">Nex</span></span></span></a>
+  <a class="logo" href="/app">{% include "_logo.html" %}<span><span class="logo-word">Pan<span class="nex">Nex</span></span></span></a>
   <nav class="side-nav" aria-label="Main">
     {% for key, href, label, icon in tabs %}
     <a class="side-link" href="{{ href }}" {% if key == page %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#{{ icon }}"/></svg><span>{{ {'add': 'Add expense', 'split': 'Split bills'}.get(key, label) }}</span></a>
     {% endfor %}
     <span class="side-label">More</span>
-    <a class="side-link" href="/budgets" {% if page == 'budgets' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-target"/></svg><span>Plan</span></a>
-    <a class="side-link" href="/import" {% if page == 'import' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-upload"/></svg><span>Import statement</span></a>
-    <a class="side-link" href="/report"><svg aria-hidden="true"><use href="#i-print"/></svg><span>Monthly report</span></a>
+    <a class="side-link" href="/app/budgets" {% if page == 'budgets' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-target"/></svg><span>Plan</span></a>
+    <a class="side-link" href="/app/import" {% if page == 'import' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-upload"/></svg><span>Import statement</span></a>
+    <a class="side-link" href="/app/report"><svg aria-hidden="true"><use href="#i-print"/></svg><span>Monthly report</span></a>
+    {% if not desktop %}<a class="side-link get-desktop" href="/#download" hidden><svg aria-hidden="true"><use href="#i-download"/></svg><span data-dl-label>Get the desktop app</span></a>{% endif %}
   </nav>
-  <a class="side-user" href="/account" {% if page == 'account' %}aria-current="page"{% endif %}>
+  <a class="side-user" href="/app/account" {% if page == 'account' %}aria-current="page"{% endif %}>
     <span class="av">{% if avatar_photo %}<img src="{{ avatar_photo }}" alt="">{% elif avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</span>
     <span class="who"><b>{{ user_name }}</b><span>{{ user_sub }}</span></span>
     <svg class="ico" aria-hidden="true" style="color:var(--label2)"><use href="#i-chevron"/></svg>
@@ -40,14 +41,15 @@
 </aside>
 
 <header class="topbar">
-  <a class="logo" href="/" aria-label="PanNex home">{% include "_logo.html" %}<span class="logo-word">Pan<span class="nex">Nex</span></span></a>
-  <form class="top-search" action="/expenses" role="search">
+  <a class="logo" href="/app" aria-label="PanNex home">{% include "_logo.html" %}<span class="logo-word">Pan<span class="nex">Nex</span></span></a>
+  <form class="top-search" action="/app/expenses" role="search">
     <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
     <input type="search" name="q" placeholder="Search this month's expenses…" aria-label="Search expenses" autocomplete="off">
   </form>
   <span class="spacer"></span>
+  {% if not desktop %}<a class="top-dl get-desktop" href="/#download" hidden aria-label="Download the desktop app" title="Download the desktop app"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg></a>{% endif %}
   <span class="pill top-pill {{ 'live' if ai_live else '' }}" title="{{ 'Gemini key detected' if ai_live else 'No GEMINI_API_KEY set: using built-in rules' }}">{{ 'AI on' if ai_live else 'AI off' }}</span>
-  <a class="avatar" href="/account" aria-label="Account" title="{{ user_name }}">{% if avatar_photo %}<img src="{{ avatar_photo }}" alt="">{% elif avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</a>
+  <a class="avatar" href="/app/account" aria-label="Account" title="{{ user_name }}">{% if avatar_photo %}<img src="{{ avatar_photo }}" alt="">{% elif avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</a>
 </header>
 {% endif %}
 <main>{% block content %}{% endblock %}</main>

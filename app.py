@@ -80,7 +80,10 @@ def _security_headers(resp):
 
 
 _PUBLIC_PREFIXES = ("/static/", "/api/auth/")
-_PUBLIC_PATHS = {"/login", "/reset", "/api/health", "/sw.js", "/manifest.webmanifest"}
+_PUBLIC_PATHS = {"/", "/app/login", "/app/reset", "/api/health", "/sw.js", "/manifest.webmanifest"}
+# The app's pages used to sit at the site root; old bookmarks, invite and reset links still work.
+_OLD_PAGES = {"/login", "/reset", "/welcome", "/add", "/insights", "/expenses", "/assistant", "/split",
+              "/account", "/budgets", "/import", "/report"}
 
 
 @app.before_request
@@ -90,6 +93,11 @@ def _gate():
     if DESKTOP and _DESKTOP_TOKEN and not hmac.compare_digest(request.cookies.get("pannex_desktop", ""), _DESKTOP_TOKEN):
         return err("PanNex desktop: open this from the PanNex app.", 403)  # other local programs and websites can't use it
     db.begin_request()
+    if request.method == "GET" and path == "/app/":
+        return redirect("/app", 301)
+    if request.method == "GET" and path in _OLD_PAGES:
+        qs = request.query_string.decode()
+        return redirect("/app" + path + ("?" + qs if qs else ""), 301)
     if request.method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/"):
         if request.headers.get("X-BB") != "1":  # cross-site forms cannot set custom headers
             return err("Missing request header.", 403)
@@ -102,14 +110,14 @@ def _gate():
             session.clear()
     if g.user:
         db.set_user(g.user["id"])
-        if request.method == "GET" and path in ("/", "/expenses", "/api/summary"):  # one query: only where bills matter
+        if request.method == "GET" and path in ("/app", "/app/expenses", "/api/summary"):  # one query: only where bills matter
             db.apply_recurring()
         return None
     if path in _PUBLIC_PATHS or path.startswith(_PUBLIC_PREFIXES):
         return None
     if path.startswith("/api/"):
         return jsonify({"error": "Please sign in.", "auth_required": True}), 401
-    return redirect("/login" + (f"?next={path}" if path != "/" else ""))
+    return redirect("/app/login" + (f"?next={path}" if path != "/app" else ""))
 
 
 @app.teardown_request
@@ -131,9 +139,9 @@ def _log_result(amount, description, category, when, source):
 
 
 # ---------------- pages ----------------
-TABS = [("home", "/", "Dashboard", "i-grid"), ("insights", "/insights", "Insights", "i-chart"),
-        ("add", "/add", "Add", "i-plus"), ("expenses", "/expenses", "Expenses", "i-list"),
-        ("split", "/split", "Split", "i-users"), ("assistant", "/assistant", "Assistant", "i-chat")]
+TABS = [("home", "/app", "Dashboard", "i-grid"), ("insights", "/app/insights", "Insights", "i-chart"),
+        ("add", "/app/add", "Add", "i-plus"), ("expenses", "/app/expenses", "Expenses", "i-list"),
+        ("split", "/app/split", "Split", "i-users"), ("assistant", "/app/assistant", "Assistant", "i-chat")]
 
 
 def _avatar_letter():
@@ -172,76 +180,84 @@ def _page(name, template, title, tabs=True, **extra):
                            avatar=_avatar_letter(), avatar_photo=_avatar_photo(), ai_live=ai.gemini_enabled(), user_name=full, first_name=first, user_sub=sub)
 
 
-@app.get("/login")
+@app.get("/app/login")
 def page_login():
     if g.user and not g.user["is_guest"]:
-        return redirect("/")
+        return redirect("/app")
     return render_template("auth.html", page="auth", title="Sign in", tabs=None, categories=db.user_categories(), category_meta=db.category_meta(),
                            ai_live=ai.gemini_enabled())
 
 
-@app.get("/reset")
+@app.get("/app/reset")
 def page_reset():
     return render_template("reset.html", page="auth", title="Reset password", tabs=None, categories=db.user_categories(), category_meta=db.category_meta(),
                            ai_live=ai.gemini_enabled())
 
 
 @app.get("/")
+def landing():
+    """The public front page: what PanNex is, and where to download it. The desktop app goes straight to the app."""
+    if DESKTOP:
+        return redirect("/app")
+    return render_template("landing.html")
+
+
+@app.get("/app")
 def index():
     if _needs_welcome():
-        return redirect("/welcome")
+        return redirect("/app/welcome")
     show_tour = bool(g.user) and not g.user["is_guest"] and g.user.get("onboarded") == 2   # once, after the welcome flow
     return _page("home", "home.html", "Dashboard", show_tour=show_tour)
 
 
-@app.get("/welcome")
+@app.get("/app/welcome")
 def page_welcome():
     if not _needs_welcome():
-        return redirect("/")
+        return redirect("/app")
     return _page("welcome", "welcome.html", "Welcome", tabs=False)
 
 
-@app.get("/add")
+@app.get("/app/add")
 def page_add():
     return _page("add", "add.html", "Add expense")
 
 
-@app.get("/insights")
+@app.get("/app/insights")
 def page_insights():
     return _page("insights", "insights.html", "Insights")
 
 
-@app.get("/expenses")
+@app.get("/app/expenses")
 def page_expenses():
     return _page("expenses", "expenses.html", "Expenses")
 
 
-@app.get("/assistant")
+@app.get("/app/assistant")
 def page_assistant():
     return _page("assistant", "assistant.html", "Assistant")
 
 
-@app.get("/split")
+@app.get("/app/split")
 def page_split():
     return _page("split", "split.html", "Split bills")
 
 
-@app.get("/account")
+@app.get("/app/account")
 def page_account():
     return _page("account", "account.html", "Account")
 
 
-@app.get("/budgets")
+@app.get("/app/budgets")
 def page_budgets():
     return _page("budgets", "budgets.html", "Plan")
 
 
-@app.get("/import")
+@app.get("/app/import")
 def page_import():
     return _page("import", "import.html", "Import statement")
 
 
-@app.get("/report")
+@app.get("/app/report")
 def page_report():
     """Printable monthly report (the browser's Save as PDF turns it into a PDF)."""
     month = _month_arg() or analytics.month_key(db.today())

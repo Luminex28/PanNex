@@ -39,7 +39,7 @@ async function load() {
     : `<p class="muted">No data for the previous month.</p>`;
 
   $("#ai-card").hidden = !s.is_current;
-  $("#report-link").href = "/report?month=" + state.month;
+  $("#report-link").href = "/app/report?month=" + state.month;
   $("#flags-card").hidden = $("#nw-row").hidden = $("#health-card").hidden = !s.is_current;
   if (s.is_current) { loadInsights(false); loadFlags(); loadHealth(); }
 }
@@ -64,7 +64,7 @@ async function loadFlags() {
         <span><i style="background:var(--want)"></i>Wants <b>${inr(nw.wants)}</b> (${nw.wants_pct}%)</span></div>
       <p class="hint-line">${nw.guideline
         ? `The 50/30/20 guide keeps wants to about a third.`
-        : `<a href="/budgets">Add your income</a> to compare with the 50/30/20 guide.`}</p>`
+        : `<a href="/app/budgets">Add your income</a> to compare with the 50/30/20 guide.`}</p>`
       : `<p class="muted">No spending this month yet.</p>`;
   } catch (e) { $("#flags").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }

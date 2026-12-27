@@ -13,7 +13,7 @@
     { el: ".c-bills", t: "Upcoming bills", d: "Rent and subscriptions you add here post themselves every month." },
     { el: ".c-recent", t: "Recent activity", d: "Your latest expenses. Tap a category to filter them." },
     { el: () => (phone() ? ".tabbar .tab.add" : ".head-actions .btn.accent"), t: "Add an expense", d: "Type an amount and tap a category, or just say “coffee 80 and lunch 200”." },
-    { el: () => (phone() ? ".head-actions a[href='/budgets']" : ".sidebar a[href='/budgets']"), t: "Plan", d: "Your income, budgets, savings goals and bills live here." },
+    { el: () => (phone() ? ".head-actions a[href='/app/budgets']" : ".sidebar a[href='/app/budgets']"), t: "Plan", d: "Your income, budgets, savings goals and bills live here." },
     { el: () => (phone() ? ".tabbar" : ".side-nav"), t: "Everything else", d: "Insights for charts and tips, Expenses for the full list, Split bills for shared costs, and the Assistant for questions." },
   ];
   let i = 0, target = null;

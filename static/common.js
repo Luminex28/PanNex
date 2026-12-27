@@ -25,7 +25,7 @@ async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", "X-BB": "1" } });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && data.auth_required) {
-    location.href = "/login?next=" + encodeURIComponent(location.pathname);
+    location.href = "/app/login?next=" + encodeURIComponent(location.pathname);
     throw new Error("Please sign in.");
   }
   if (!res.ok) throw new Error(data.error || "Something went wrong");
@@ -139,3 +139,35 @@ function addPasswordToggles(root = document) {
   }
 }
 addPasswordToggles();
+
+// "Get the desktop app": only in the browser on Windows or Linux, the systems PanNex ships for. Points at the right file
+// from the latest GitHub release (looked up once per tab), else at the download list on the front page.
+(function desktopDownload() {
+  const links = $$(".get-desktop");
+  if (!links.length || window.DESKTOP || matchMedia("(display-mode: standalone)").matches) return;
+  const ua = navigator.userAgent;
+  if (/Android|iPhone|iPad|CrOS/i.test(ua)) return;
+  const os = /Windows/i.test(ua) ? "windows" : /Linux|X11/i.test(ua) ? "linux" : "";
+  if (!os) return;
+  const label = os === "windows" ? "Download for Windows" : "Download for Linux";
+  const show = (href) => links.forEach((a) => {
+    if (href) a.href = href;
+    a.hidden = false;
+    a.title = label;
+    a.setAttribute("aria-label", label);
+    const span = $("[data-dl-label]", a);
+    if (span) span.textContent = label;
+  });
+  show();
+  if (os !== "windows") return;   // Linux has three formats (.pacman, .deb, AppImage): the front page helps pick one
+  const KEY = "pannex-dl-win";
+  const cached = sessionStorage.getItem(KEY);
+  if (cached) return show(cached);
+  fetch("https://api.github.com/repos/Luminex28/PanNex/releases/latest")
+    .then((r) => (r.ok ? r.json() : Promise.reject()))
+    .then((rel) => {
+      const asset = rel.assets.find((x) => /^PanNex-Portable-.*\.exe$/.test(x.name));
+      if (asset) { sessionStorage.setItem(KEY, asset.browser_download_url); show(asset.browser_download_url); }
+    })
+    .catch(() => {});
+})();

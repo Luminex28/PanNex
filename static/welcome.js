@@ -194,7 +194,7 @@ async function finish(dest) {
   location.replace(dest);
 }
 $$("[data-finish]").forEach((b) => { b.onclick = () => finish(b.dataset.finish); });
-$("#wz-skip").onclick = () => finish("/?welcome=1");
+$("#wz-skip").onclick = () => finish("/app?welcome=1");
 $("#wz-back").onclick = () => {
   const p = path(), at = p.indexOf(current.dataset.step);
   if (at > 0) go(p[at - 1], -1);

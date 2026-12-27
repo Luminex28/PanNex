@@ -23,7 +23,7 @@ function draw() {
       ? `<div class="list"><div class="empty">No expenses match your filter.</div></div>`
       : `<div class="card empty-state"><div class="big-icon">${ico("receipt")}</div><h2>No expenses yet</h2>
           <p class="muted">${state.month === curMonth() ? "Log your first one in a few seconds." : "Nothing was logged in this month."}</p>
-          ${state.month === curMonth() ? `<a class="btn primary" href="/add">Add an expense</a>` : ""}</div>`;
+          ${state.month === curMonth() ? `<a class="btn primary" href="/app/add">Add an expense</a>` : ""}</div>`;
     return;
   }
   const days = {};

@@ -156,7 +156,7 @@ ipcMain.handle("pannex:save-pdf", async (e, title) => {
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: "PanNex", submenu: [
-      { label: "Dashboard", accelerator: "CmdOrCtrl+D", click: () => win && win.loadURL(baseURL + "/") },
+      { label: "Dashboard", accelerator: "CmdOrCtrl+D", click: () => win && win.loadURL(baseURL + "/app") },
       { label: "Open data folder", click: () => shell.openPath(dataDir) },
       { type: "separator" }, { role: "quit" },
     ] },
@@ -187,7 +187,7 @@ app.whenReady().then(async () => {
   startServer(port);
   try {
     await waitForServer(baseURL);
-    await win.loadURL(baseURL + "/");
+    await win.loadURL(baseURL + "/app");
   } catch (err) {
     if (quitting) return;
     dialog.showErrorBox("PanNex couldn't start", `${err.message}\n\nDetails are in ${logFile}`);

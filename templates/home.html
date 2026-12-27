@@ -8,14 +8,14 @@
       <span class="date-pill">{{ i('calendar') }}<span id="today"></span></span></h1>
   </div>
   <div class="head-actions">
-    <a class="btn" href="/budgets">{{ i('target') }}<span>Plan</span></a>
-    <a class="btn accent" href="/add">{{ i('plus') }}<span>Add expense</span></a>
+    <a class="btn" href="/app/budgets">{{ i('target') }}<span>Plan</span></a>
+    <a class="btn accent" href="/app/add">{{ i('plus') }}<span>Add expense</span></a>
   </div>
 </section>
 
 <div id="dash">
   <section class="kpis" aria-label="This month">
-    <a class="card kpi" href="/budgets#money">
+    <a class="card kpi" href="/app/budgets#money">
       <div class="kh">{{ i('wallet') }}<span>Balance</span><span class="badge" id="k1-badge"></span></div>
       <div class="kv" id="k1-v">…</div>
       <div class="ks" id="k1-s"></div>
@@ -26,7 +26,7 @@
       <div class="ks" id="k2-s"></div>
       <div class="kbar" aria-hidden="true"><i id="k2-bar" style="width:0"></i></div>
     </div>
-    <a class="card kpi" href="/budgets#savings">
+    <a class="card kpi" href="/app/budgets#savings">
       <div class="kh">{{ i('piggy') }}<span>Savings</span><span class="badge" id="k3-badge"></span></div>
       <div class="kv" id="k3-v">…</div>
       <div class="ks" id="k3-s"></div>
@@ -50,7 +50,7 @@
           <div class="segmented" id="tx-filter" role="group" aria-label="Filter by category"></div>
         </div>
         <div class="txs" id="recent"></div>
-        <div class="card-foot"><span id="recent-count"></span><a href="/expenses">View all expenses {{ i('arrow-right') }}</a></div>
+        <div class="card-foot"><span id="recent-count"></span><a href="/app/expenses">View all expenses {{ i('arrow-right') }}</a></div>
       </section>
     </div>
 
@@ -75,7 +75,7 @@
       <section class="card c-bills" aria-label="Upcoming bills">
         <div class="card-h" style="align-items:center"><h2>{{ i('clock') }}Upcoming bills</h2></div>
         <div class="bills" id="bills"></div>
-        <a class="btn wide-btn" href="/budgets#rec-form">{{ i('plus') }}Add a recurring bill</a>
+        <a class="btn wide-btn" href="/app/budgets#rec-form">{{ i('plus') }}Add a recurring bill</a>
       </section>
 
     </div>

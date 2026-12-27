@@ -7,6 +7,6 @@ f.addEventListener("submit", async (e) => {
   try {
     await api("/api/auth/reset", { method: "POST", body: JSON.stringify({ token, password: f.password.value }) });
     toast("Password updated", { sub: "Sign in with your new password.", ms: 2500 });
-    setTimeout(() => (location.href = "/login"), 1500);
+    setTimeout(() => (location.href = "/app/login"), 1500);
   } catch (err) { errEl.textContent = err.message; errEl.hidden = false; }
 });

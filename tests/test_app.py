@@ -204,7 +204,7 @@ class RegressionTests(unittest.TestCase):
         self.c = new_client()
 
     def test_security_headers_on_every_response(self):
-        for path in ("/login", "/api/health", "/static/style.css"):
+        for path in ("/app/login", "/api/health", "/static/style.css"):
             with self.subTest(path=path):
                 h = self.c.get(path).headers
                 self.assertEqual(h.get("X-Frame-Options"), "DENY")
@@ -239,7 +239,7 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(ai.categorize_rules("2 shirts"), "Shopping")
 
     def test_pages_render(self):
-        for path in ("/", "/add", "/insights", "/expenses", "/assistant", "/budgets"):
+        for path in ("/app", "/app/add", "/app/insights", "/app/expenses", "/app/assistant", "/app/budgets"):
             with self.subTest(path=path):
                 self.assertEqual(self.c.get(path).status_code, 200)
 
@@ -448,7 +448,7 @@ class PasswordResetTests(unittest.TestCase):
 
     def test_pages_are_public(self):
         c = new_client(guest=False)
-        self.assertEqual(c.get("/reset?token=x").status_code, 200)
+        self.assertEqual(c.get("/app/reset?token=x").status_code, 200)
 
     def test_mailer_logs_when_smtp_missing(self):
         import mailer
@@ -499,10 +499,27 @@ class AuthTests(unittest.TestCase):
         c = new_client(guest=False)
         r = c.get("/api/summary")
         self.assertEqual((r.status_code, r.get_json()["auth_required"]), (401, True))
-        self.assertEqual(c.get("/").status_code, 302)
-        self.assertTrue(c.get("/").headers["Location"].endswith("/login"))
-        self.assertEqual(c.get("/login").status_code, 200)
+        self.assertEqual(c.get("/app").status_code, 302)
+        self.assertTrue(c.get("/app").headers["Location"].endswith("/app/login"))
+        self.assertEqual(c.get("/app/login").status_code, 200)
         self.assertEqual(c.get("/api/health").status_code, 200)
+
+    def test_front_page_and_old_links(self):
+        c = new_client(guest=False)
+        r = c.get("/")                                    # the public front page, not the sign-in screen
+        html = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('id="top-dl"', html)                # download button in the header
+        self.assertIn('href="/app"', html)
+        self.assertNotIn('id="auth-form"', html)
+        self.assertEqual(c.get("/app/").headers["Location"], "/app")
+        r = c.get("/split?join=ABC123")                   # old invite, reset and bookmark links keep working
+        self.assertEqual((r.status_code, r.headers["Location"]), (301, "/app/split?join=ABC123"))
+        self.assertEqual(c.get("/reset?token=x").headers["Location"], "/app/reset?token=x")
+        self.assertEqual(c.get("/login").headers["Location"], "/app/login")
+        self.assertIn("get-desktop", c.get("/app/login").get_data(as_text=True))
+        with mock.patch.object(app_module, "DESKTOP", True):   # the desktop app has no front page
+            self.assertEqual(c.get("/").headers["Location"], "/app")
 
     def test_csrf_header_required_for_writes(self):
         c = new_client()
@@ -530,7 +547,7 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(r.status_code, 201)
         self.assertEqual(c.get("/api/me").get_json()["name"], "Swetank Pandey")   # extra spaces tidied
         c.post("/api/me/onboarded")                                              # past the one-time welcome flow
-        html = c.get("/").get_data(as_text=True)
+        html = c.get("/app").get_data(as_text=True)
         self.assertIn("Swetank Pandey", html)                                    # sidebar badge
         self.assertIn('data-name="Swetank"', html)                               # greeting uses the first name
         self.assertIn(">SP<", html)                                              # initials in the avatar
@@ -683,7 +700,7 @@ class CustomCategoryTests(unittest.TestCase):
 
     def test_pages_receive_custom_category_meta(self):
         self.add(name="Pets")
-        html = self.c.get("/add").get_data(as_text=True)
+        html = self.c.get("/app/add").get_data(as_text=True)
         self.assertIn("Pets", html)
         self.assertIn("CATEGORY_META", html)
 
@@ -691,7 +708,7 @@ class CustomCategoryTests(unittest.TestCase):
 class AccountPageTests(unittest.TestCase):
     def test_account_page_and_stats(self):
         c = new_client()
-        self.assertEqual(c.get("/account").status_code, 200)
+        self.assertEqual(c.get("/app/account").status_code, 200)
         me = c.get("/api/me").get_json()
         self.assertGreater(me["expense_count"], 0)
         self.assertEqual(me["custom_category_count"], 0)
@@ -895,7 +912,7 @@ class FlagsAndPlanningTests(unittest.TestCase):
         self.assertEqual(self.c.get("/api/goals/999999/plan").status_code, 404)
 
     def test_report_and_new_pages_render(self):
-        for path in ("/report", "/import", "/report?month=2020-01"):
+        for path in ("/app/report", "/app/import", "/app/report?month=2020-01"):
             with self.subTest(path=path):
                 self.assertEqual(self.c.get(path).status_code, 200)
 
@@ -1055,9 +1072,9 @@ class SplitBillTests(unittest.TestCase):
         self.assertEqual(other.delete(f"/api/split/groups/{g['id']}").status_code, 404)
 
     def test_split_page_and_tab(self):
-        html = self.c.get("/split").get_data(as_text=True)
+        html = self.c.get("/app/split").get_data(as_text=True)
         self.assertIn("Split bills", html)
-        self.assertIn('href="/split"', self.c.get("/add").get_data(as_text=True))
+        self.assertIn('href="/app/split"', self.c.get("/app/add").get_data(as_text=True))
 
 
 class SavingsTests(unittest.TestCase):
@@ -1095,11 +1112,11 @@ class SavingsTests(unittest.TestCase):
         self.assertEqual(self.c.get("/api/savings").get_json()["income"], 50000)
 
     def test_pages(self):
-        home = self.c.get("/").get_data(as_text=True)
-        self.assertIn('href="/budgets#savings"', home)          # savings KPI
+        home = self.c.get("/app").get_data(as_text=True)
+        self.assertIn('href="/app/budgets#savings"', home)          # savings KPI
         self.assertNotIn('id="goal-card"', home)                 # folded into the KPI
         self.assertNotIn('class="strip"', home)                  # repeated the KPIs
-        self.assertIn('id="savings"', self.c.get("/budgets").get_data(as_text=True))
+        self.assertIn('id="savings"', self.c.get("/app/budgets").get_data(as_text=True))
         self.assertEqual(new_client(guest=False).get("/api/savings").status_code, 401)
 
 
@@ -1129,12 +1146,12 @@ class SimplifiedUITests(unittest.TestCase):
         self.assertTrue(all(db._LEGACY_COLORS[old] in db.COLORS for old in db._OLD_COLORS))
 
     def test_plan_folds_its_forms_and_dashboard_is_lighter(self):
-        plan = self.c.get("/budgets").get_data(as_text=True)
+        plan = self.c.get("/app/budgets").get_data(as_text=True)
         for fold in ('id="goal-add"', 'id="rec-add"', 'id="cat-add"', 'id="suggest-card"'):
             self.assertIn(fold, plan)
-        home = self.c.get("/").get_data(as_text=True)
+        home = self.c.get("/app").get_data(as_text=True)
         self.assertNotIn('id="insight"', home)        # the weekly check-in moved to Insights
-        self.assertNotIn('href="/import"', home.split('class="head-actions"')[1].split("</div>")[0])
+        self.assertNotIn('href="/app/import"', home.split('class="head-actions"')[1].split("</div>")[0])
 
 
 class ReReviewTests(unittest.TestCase):
@@ -1235,16 +1252,16 @@ class PlanFeedbackTests(unittest.TestCase):
         self.assertFalse(p["cap_set"])
 
     def test_dashboard_kpis(self):
-        home = self.c.get("/").get_data(as_text=True)
+        home = self.c.get("/app").get_data(as_text=True)
         self.assertIn(">Balance<", home)
         self.assertIn(">Expenses<", home)
         self.assertNotIn("k4-", home)                     # money health moved to Insights
-        self.assertIn('id="health-card"', self.c.get("/insights").get_data(as_text=True))
+        self.assertIn('id="health-card"', self.c.get("/app/insights").get_data(as_text=True))
         js = open(os.path.join(os.path.dirname(app_module.__file__), "static", "home.js")).read()
         self.assertIn('a.level === "over"', js)          # no 80% warnings on the dashboard
 
     def test_plan_page_has_monthly_money(self):
-        html = self.c.get("/budgets").get_data(as_text=True)
+        html = self.c.get("/app/budgets").get_data(as_text=True)
         for needle in ('id="m-income"', 'id="m-cap"', 'id="alloc"', 'name="kind"'):
             self.assertIn(needle, html)
 
@@ -1370,7 +1387,7 @@ class AccountRecoveryAndPhotoTests(unittest.TestCase):
         url = r.get_json()["photo"]
         self.assertEqual(a.get(url).headers["Content-Type"], "image/jpeg")
         a.post("/api/me/onboarded")
-        self.assertIn(url, a.get("/").get_data(as_text=True))   # shown in the sidebar
+        self.assertIn(url, a.get("/app").get_data(as_text=True))   # shown in the sidebar
         # a household member sees it through the group; a stranger can't
         g = a.post("/api/split/groups", json={"name": "Home", "people": 2, "names": ["Asha", "Ravi"]}).get_json()
         code = a.post(f"/api/split/groups/{g['id']}/members/{g['members'][1]['id']}/invite").get_json()["code"]
@@ -1443,7 +1460,7 @@ class AccountRecoveryAndPhotoTests(unittest.TestCase):
         body = post.call_args.kwargs["json"]
         self.assertEqual(post.call_args.args[0], "https://api.brevo.com/v3/smtp/email")
         self.assertEqual((body["sender"]["email"], body["to"][0]["email"]), ("me@gmail.com", "mail1@example.test"))
-        self.assertIn("/reset?token=", body["textContent"])
+        self.assertIn("/app/reset?token=", body["textContent"])
 
 
 if __name__ == "__main__":
@@ -1460,34 +1477,34 @@ class WelcomeFlowTests(unittest.TestCase):
 
     def test_new_account_sees_it_once(self):
         c = self._signup("wz1@example.test")
-        r = c.get("/")
+        r = c.get("/app")
         self.assertEqual(r.status_code, 302)
-        self.assertTrue(r.headers["Location"].endswith("/welcome"))
-        page = c.get("/welcome").get_data(as_text=True)
+        self.assertTrue(r.headers["Location"].endswith("/app/welcome"))
+        page = c.get("/app/welcome").get_data(as_text=True)
         for needle in ('id="wz-income"', 'data-step="plan"', "Hello, Neha", "welcome.js"):
             self.assertIn(needle, page)
         self.assertNotIn('class="tabbar"', page)                       # no app navigation during setup
-        self.assertEqual(c.get("/split").status_code, 200)              # an invite link still works before finishing
+        self.assertEqual(c.get("/app/split").status_code, 200)              # an invite link still works before finishing
         self.assertEqual(c.post("/api/me/onboarded").status_code, 200)
-        self.assertEqual(c.get("/").status_code, 200)                   # done: straight to the dashboard
-        self.assertEqual(c.get("/welcome").status_code, 302)            # and never again
+        self.assertEqual(c.get("/app").status_code, 200)                   # done: straight to the dashboard
+        self.assertEqual(c.get("/app/welcome").status_code, 302)            # and never again
         c.post("/api/auth/logout")
         c.post("/api/auth/login", json={"email": "wz1@example.test", "password": "a-long-password-1"})
-        self.assertEqual(c.get("/").status_code, 200)                   # not after signing in again either
+        self.assertEqual(c.get("/app").status_code, 200)                   # not after signing in again either
 
     def test_guests_and_older_accounts_skip_it(self):
         g = new_client()
-        self.assertEqual(g.get("/").status_code, 200)
-        self.assertEqual(g.get("/welcome").status_code, 302)
+        self.assertEqual(g.get("/app").status_code, 200)
+        self.assertEqual(g.get("/app/welcome").status_code, 302)
         c = self._signup("wz2@example.test")
         with db.conn() as k:                                            # an account from before 1.7.0 has no flag
             k.execute("UPDATE users SET onboarded=NULL WHERE email=?", ("wz2@example.test",))
-        self.assertEqual(c.get("/").status_code, 200)
+        self.assertEqual(c.get("/app").status_code, 200)
 
     def test_upgraded_guest_keeps_going(self):
         g = new_client()
         self.assertEqual(g.post("/api/auth/signup", json={"email": "wz3@example.test", "password": "a-long-password-1", "name": "Om"}).status_code, 201)
-        self.assertEqual(g.get("/").status_code, 200)                   # already knows the app; their demo data stays
+        self.assertEqual(g.get("/app").status_code, 200)                   # already knows the app; their demo data stays
 
     def test_plan_from_the_welcome_flow(self):
         c = self._signup("wz4@example.test")
@@ -1522,17 +1539,17 @@ class TourAndAdjustTests(unittest.TestCase):
 
     def test_tour_once_after_welcome(self):
         c = self._signup("tour1@example.test")
-        self.assertNotIn("tour.js", c.get("/", follow_redirects=True).get_data(as_text=True))   # welcome first
+        self.assertNotIn("tour.js", c.get("/app", follow_redirects=True).get_data(as_text=True))   # welcome first
         c.post("/api/me/onboarded")                                         # welcome done
-        self.assertIn("tour.js", c.get("/").get_data(as_text=True))       # the tour runs on the Dashboard
-        self.assertIn("tour.js", c.get("/").get_data(as_text=True))       # still due until it is finished or skipped
+        self.assertIn("tour.js", c.get("/app").get_data(as_text=True))       # the tour runs on the Dashboard
+        self.assertIn("tour.js", c.get("/app").get_data(as_text=True))       # still due until it is finished or skipped
         c.post("/api/me/onboarded", json={"step": "tour"})
-        self.assertNotIn("tour.js", c.get("/").get_data(as_text=True))    # never again
-        self.assertEqual(c.get("/welcome").status_code, 302)
+        self.assertNotIn("tour.js", c.get("/app").get_data(as_text=True))    # never again
+        self.assertEqual(c.get("/app/welcome").status_code, 302)
         g = new_client()
-        self.assertNotIn("tour.js", g.get("/").get_data(as_text=True))    # demo accounts never get it
+        self.assertNotIn("tour.js", g.get("/app").get_data(as_text=True))    # demo accounts never get it
         g.post("/api/me/onboarded")
-        self.assertNotIn("tour.js", g.get("/").get_data(as_text=True))    # and a stray call can't start it
+        self.assertNotIn("tour.js", g.get("/app").get_data(as_text=True))    # and a stray call can't start it
 
     def test_adjusted_shares(self):
         c = self._signup("adj1@example.test")

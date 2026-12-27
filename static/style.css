@@ -1305,3 +1305,11 @@ body.arrive .dash-grid .card { animation-delay: .2s; }
 .tour-next:hover { background: var(--blue-2); }
 body.touring .tabbar { z-index: 20; }
 @media (prefers-reduced-motion: reduce) { .tour-ring, .tour-tip { transition: none; } }
+
+/* Download the desktop app: shown only on Windows and Linux, in the browser (common.js) */
+.top-dl { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--sep);
+  background: var(--card); color: var(--label2); }
+.top-dl:hover { color: var(--blue); border-color: var(--line); }
+.top-dl .ico { width: 18px; height: 18px; }
+@media (min-width: 1100px) { .top-dl { display: none; } }   /* the sidebar has it */
+.auth-dl { width: 100%; margin-top: 10px; }

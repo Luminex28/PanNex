@@ -116,7 +116,7 @@ $("#say").addEventListener("submit", async (e) => {
     if (r.kind === "goal") {
       const g = r.goal;
       toast(`Goal created: ${g.name}`, { sub: `${inr(g.target)}${g.monthly_needed ? ` · about ${inr(g.monthly_needed)}/month` : ""}`,
-        action: { label: "View", run: () => (location.href = "/budgets") } });
+        action: { label: "View", run: () => (location.href = "/app/budgets") } });
       return;
     }
     const ids = r.items.map((x) => x.id);

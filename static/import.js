@@ -80,7 +80,7 @@ $("#save").onclick = async () => {
     // Rows are saved under their own dates, so open Expenses at the latest month the statement covers
     const months = r.months || [], last = months[months.length - 1] || curMonth();
     const where = months.length > 1 ? `${monthLabel(months[0])} to ${monthLabel(last)}` : monthLabel(last);
-    const dest = `/expenses?month=${last}&imported=${r.imported}`;
+    const dest = `/app/expenses?month=${last}&imported=${r.imported}`;
     toast(`Imported ${r.imported} expenses`, { sub: `${inr(r.total)} added, dated ${where}. Opening them…`, action: { label: "View", run: () => (location.href = dest) } });
     setTimeout(() => (location.href = dest), 1800);
   } catch (e) { toast(e.message, { kind: "bad" }); $("#save").disabled = false; }

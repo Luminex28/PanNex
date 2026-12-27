@@ -2,9 +2,9 @@ let mode = new URLSearchParams(location.search).get("mode") === "signup" ? "sign
 const form = $("#auth-form"), errEl = $("#auth-err"), okEl = $("#auth-ok");
 // Only ever go back to a page on this site: "/\evil.com" and similar tricks resolve to another origin and are dropped.
 const next = (() => {
-  const n = new URLSearchParams(location.search).get("next") || "/";
-  try { const u = new URL(n, location.origin); return n.startsWith("/") && u.origin === location.origin ? u.pathname + u.search + u.hash : "/"; }
-  catch (_) { return "/"; }
+  const n = new URLSearchParams(location.search).get("next") || "/app";
+  try { const u = new URL(n, location.origin); return n.startsWith("/") && u.origin === location.origin ? u.pathname + u.search + u.hash : "/app"; }
+  catch (_) { return "/app"; }
 })();
 
 const COPY = {
@@ -39,7 +39,7 @@ $("#mode").addEventListener("click", (e) => { const b = e.target.closest("[data-
 
 async function go(path, body) {
   errEl.hidden = true;
-  try { const r = await api(path, { method: "POST", body: JSON.stringify(body || {}) }); location.href = r && r.password_cleared ? "/account?pw=cleared" : next; }
+  try { const r = await api(path, { method: "POST", body: JSON.stringify(body || {}) }); location.href = r && r.password_cleared ? "/app/account?pw=cleared" : next; }
   catch (e) { errEl.textContent = e.message; errEl.hidden = false; }
 }
 form.addEventListener("submit", async (e) => {

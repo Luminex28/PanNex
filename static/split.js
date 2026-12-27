@@ -43,7 +43,7 @@ $("#join-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     const g = await api("/api/split/join", { method: "POST", body: JSON.stringify({ code: e.target.code.value }) });
-    history.replaceState(null, "", "/split");
+    history.replaceState(null, "", "/app/split");
     toast(`You joined ${g.name}`, { sub: "Add shared expenses here; your share goes into your own expenses." });
     $("#join").hidden = true; await load(g.id);
   } catch (err) { toast(err.message, { kind: "bad", ms: 7000 }); }

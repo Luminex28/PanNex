@@ -2,7 +2,7 @@
   "name": "PanNex",
   "short_name": "PanNex",
   "description": "AI personal finance and budgeting assistant",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "background_color": "#F5F2EA",

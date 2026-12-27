@@ -126,7 +126,7 @@ def api_split_invite(gid, mid):
     if m["joined"]:
         return err(f"{m['name']} has already joined.", 409)
     code = db.create_split_invite(gid, mid)
-    return jsonify({"code": code, "days": db.INVITE_DAYS, "link": request.host_url.rstrip("/") + "/split?join=" + code,
+    return jsonify({"code": code, "days": db.INVITE_DAYS, "link": request.host_url.rstrip("/") + "/app/split?join=" + code,
                     "group": _split_view(db.get_split_group(gid))}), 201
 
 
