@@ -141,7 +141,7 @@ function addPasswordToggles(root = document) {
 addPasswordToggles();
 
 // "Get the desktop app": only in the browser on Windows or Linux, the systems PanNex ships for. Points at the right file
-// from the latest GitHub release (looked up once per tab), else at the download list on the front page.
+// from the latest GitHub release (looked up once per tab), else at the download page.
 (function desktopDownload() {
   const links = $$(".get-desktop");
   if (!links.length || window.DESKTOP || matchMedia("(display-mode: standalone)").matches) return;
@@ -159,7 +159,7 @@ addPasswordToggles();
     if (span) span.textContent = label;
   });
   show();
-  if (os !== "windows") return;   // Linux has three formats (.pacman, .deb, AppImage): the front page helps pick one
+  if (os !== "windows") return;   // Linux has three formats (.pacman, .deb, AppImage): the download page helps pick one
   const KEY = "pannex-dl-win";
   const cached = sessionStorage.getItem(KEY);
   if (cached) return show(cached);
@@ -171,3 +171,9 @@ addPasswordToggles();
     })
     .catch(() => {});
 })();
+
+// Demo accounts: "Reset sample data" in the banner
+$("#demo-reset")?.addEventListener("click", async () => {
+  if (!confirm("Reset the demo? Everything you changed is replaced with fresh sample data.")) return;
+  try { await api("/api/reset-demo", { method: "POST" }); location.reload(); } catch (e) { toast(e.message, { kind: "bad" }); }
+});

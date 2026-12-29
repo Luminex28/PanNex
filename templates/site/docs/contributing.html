@@ -1,0 +1,37 @@
+{% extends "site/docs/_layout.html" %}
+{% block description %}How to run PanNex from source, run its tests, and contribute a fix or feature on GitHub.{% endblock %}
+{% block doc %}
+<h1>Contributing</h1>
+<p class="lead">PanNex is MIT-licensed and built in the open. Bug reports, fixes and ideas are all welcome.</p>
+
+<h2 id="report">Report a bug or suggest an idea</h2>
+<p><a href="{{ site.new_issue }}" rel="noopener">Open an issue</a> on GitHub. For a bug, say what you did, what you expected, what happened, and whether it was the website or the desktop app (and which version). Leave out real financial data and API keys.</p>
+
+<h2 id="run">Run it from source</h2>
+<p>PanNex is a Python web app (Flask) with plain JavaScript in the browser. You need Python 3.12 and Git.</p>
+<pre data-lang="bash">git clone {{ site.github }}.git
+cd PanNex
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python app.py                      # then open http://localhost:5000</pre>
+<p>It uses a local SQLite database in <code>data/</code> by default. To try AI, copy <code>.env.example</code> to <code>.env</code> and add your own <code>GEMINI_API_KEY</code>; the <code>.env</code> file is ignored by Git.</p>
+
+<h2 id="tests">Run the tests</h2>
+<p>The tests don't need an API key or a network connection:</p>
+<pre data-lang="bash">python -m unittest discover -s tests -v</pre>
+
+<h2 id="desktop">The desktop app</h2>
+<p>The desktop app in <code>desktop/</code> is an Electron window around the same server. To run it from source, after the steps above:</p>
+<pre data-lang="bash">cd desktop
+npm install
+npm start</pre>
+
+<h2 id="pull-request">Send a change</h2>
+<ol>
+  <li>Fork the repository and create a branch for your change.</li>
+  <li>Keep the change focused, and add or update a test when you change behaviour.</li>
+  <li>Run the tests, then open a pull request describing what changed and why.</li>
+</ol>
+<p>By contributing, you agree that your work is released under the project's <a href="{{ site.license }}" rel="noopener">MIT License</a>.</p>
+{% endblock %}

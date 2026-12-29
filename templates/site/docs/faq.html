@@ -1,0 +1,38 @@
+{% extends "site/docs/_layout.html" %}
+{% block description %}Answers to common questions about PanNex: where your data is kept, offline use, phones and Macs, currencies, AI and cost.{% endblock %}
+{% block doc %}
+<h1>Frequently asked questions</h1>
+<p class="lead">Short answers to what people ask most. Something missing? <a href="{{ site.new_issue }}" rel="noopener">Ask on GitHub</a>.</p>
+
+<h2 id="data">Your data</h2>
+<details><summary>Where is my data kept?</summary>
+  <p>On the website, in your PanNex account, so you can use it on any device. In the desktop app, in a database file on your computer (<code>~/.local/share/pannex</code> on Linux, <code>%LOCALAPPDATA%\PanNex\data</code> on Windows). The <a href="{{ site.privacy }}">privacy policy</a> has the details.</p></details>
+<details><summary>Can I get my data out?</summary>
+  <p>Yes. On <strong>Account</strong>, choose <strong>Export all expenses</strong> for a CSV file you can open in any spreadsheet app.</p></details>
+<details><summary>How do I delete my account?</summary>
+  <p>On the website, open <strong>Account</strong> and choose <strong>Delete account</strong>. Your expenses, budgets, goals and photo are deleted straight away. Demo accounts are deleted when you sign out, or after 7 days.</p></details>
+<details><summary>Do the website and the desktop app sync?</summary>
+  <p>No. They're separate on purpose: the desktop app never talks to a PanNex server. You can move expenses across with a CSV export and the statement import.</p></details>
+
+<h2 id="devices">Devices</h2>
+<details><summary>Does it work offline?</summary>
+  <p>The desktop app does, apart from AI. The website needs a connection.</p></details>
+<details><summary>Is there a phone app?</summary>
+  <p>The website installs to your home screen like an app. On Android, open PanNex in Chrome, tap ⋮, then <strong>Install app</strong>. On iPhone, open it in Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p></details>
+<details><summary>Is there a Mac app?</summary>
+  <p>Not yet. The website works fully in any Mac browser.</p></details>
+
+<h2 id="money">Money</h2>
+<details><summary>Does PanNex support other currencies?</summary>
+  <p>Not yet. PanNex shows amounts in rupees (₹) and groups them the Indian way, like ₹1,22,849.</p></details>
+<details><summary>Does it connect to my bank?</summary>
+  <p>No. You add expenses yourself, by typing or speaking, or import a statement file you download from your bank or UPI app. PanNex never asks for bank logins.</p></details>
+<details><summary>Is this financial advice?</summary>
+  <p>No. PanNex gives general budgeting help and explanations. It doesn't recommend investments, and its assistant declines questions about investments, tax and legal matters.</p></details>
+
+<h2 id="cost">Cost and AI</h2>
+<details><summary>Is it really free?</summary>
+  <p>Yes. PanNex is open source under the MIT License, with no paid plan and no ads. If you add your own Gemini key to the desktop app, Google's free tier covers normal use; see the <a href="{{ site.docs_ai }}#cost">AI guide</a>.</p></details>
+<details><summary>Do I need AI?</summary>
+  <p>No. Everything works with built-in rules. AI adds a more flexible assistant, reads PDF and photo statements, and sorts unusual expenses.</p></details>
+{% endblock %}

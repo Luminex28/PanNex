@@ -1,0 +1,67 @@
+{% extends "site/_base.html" %}
+{% block description %}How PanNex handles your data on the website, in the desktop app, and when you use AI features.{% endblock %}
+{% block bodyclass %}legal{% endblock %}
+{% block content %}
+<div class="wrap"><article class="prose">
+<h1>Privacy policy</h1>
+<p class="lead">PanNex is a budgeting app, so it holds sensitive information about your money. This page says plainly what it keeps, where, and who else is involved. Last updated 29 December 2026.</p>
+
+<div class="callout ok"><b>In short</b><span>No ads, no analytics or tracking scripts, and your data isn't sold or shared for marketing. The desktop app keeps everything on your computer. The website keeps your data in your account. AI features send what they need to Google Gemini, only when you use them.</span></div>
+
+<h2 id="website">The website (pannex.vercel.app)</h2>
+<h3 id="what-we-keep">What's kept in your account</h3>
+<ul>
+  <li><strong>Account details:</strong> your email address, your name if you add one, and your password as a salted hash (never the password itself). If you sign in with Google, the ID Google gives for your account. A profile photo, if you add one.</li>
+  <li><strong>Your budgeting data:</strong> expenses, categories, budgets, recurring bills, savings goals, income and plan settings.</li>
+  <li><strong>Households:</strong> if you join a household to split bills, its members see the shared expenses, who paid and who owes what. They never see your income, personal expenses or budgets.</li>
+</ul>
+<h3 id="cookies">Cookies and storage in your browser</h3>
+<p>One cookie keeps you signed in, for up to 30 days. There are no advertising or tracking cookies. The site also stores small things in your browser so pages load faster or remember what you've seen, such as whether you've watched the intro, and cached copies of its own styles and scripts.</p>
+<h3 id="services">Services involved</h3>
+<table>
+  <thead><tr><th>Service</th><th>What for</th><th>What it receives</th></tr></thead>
+  <tbody>
+    <tr><td>Vercel</td><td>Hosts the website</td><td>Your requests, including your IP address, which Vercel keeps in standard logs for a limited time</td></tr>
+    <tr><td>Neon</td><td>The database behind the website</td><td>Your account and budgeting data</td></tr>
+    <tr><td>Google Gemini</td><td>AI features, when you use them</td><td>What that feature needs; see <a href="#ai">AI features</a></td></tr>
+    <tr><td>Google Sign-In</td><td>Only if you choose “Continue with Google”</td><td>That you're signing in to PanNex</td></tr>
+    <tr><td>An email provider</td><td>Password reset emails</td><td>Your email address and the reset link</td></tr>
+    <tr><td>Google Fonts</td><td>The typefaces</td><td>A request for the font files, with your IP address</td></tr>
+    <tr><td>GitHub</td><td>Release details and project statistics on the website pages</td><td>A request from your browser, with your IP address</td></tr>
+  </tbody>
+</table>
+<h3 id="keeping">How long it's kept</h3>
+<ul>
+  <li>Your account and data are kept until you delete them. <strong>Delete account</strong> on the Account page removes your account, expenses, budgets, goals and photo straight away.</li>
+  <li>Demo accounts are deleted when you sign out, or after 7 days.</li>
+  <li>Password reset links stop working after a short time, and only the newest one works.</li>
+</ul>
+<h3 id="your-choices">Your choices</h3>
+<p>You can export your expenses as a CSV file at any time from Account, change your name and photo, and delete your account.</p>
+
+<h2 id="desktop">The desktop app</h2>
+<ul>
+  <li>Your data is a database file on your own computer: <code>~/.local/share/pannex</code> on Linux, <code>%LOCALAPPDATA%\PanNex\data</code> on Windows. There's no PanNex account on any server and no syncing.</li>
+  <li>On Linux, the database, settings and logs are readable by your user account only.</li>
+  <li>The app runs a small server on your computer for its own window. Each launch has a secret that other programs and websites don't have, so they can't read your data through it.</li>
+  <li>The app sends nothing about you or your use of it to PanNex. When you're online it loads its typefaces from Google Fonts, and it uses the internet for AI only if you add a key.</li>
+</ul>
+
+<h2 id="ai">AI features</h2>
+<p>On the website AI is on, through PanNex's own Google Gemini key. In the desktop app it's off until you add your own key. Either way, nothing is sent to Google until you use an AI feature, and then only what that feature needs:</p>
+<ul>
+  <li><strong>Assistant questions:</strong> your question, this month's totals by category, income and spending cap, savings goals, and up to 25 of this month's expenses.</li>
+  <li><strong>Sorting an expense:</strong> its description and your list of categories.</li>
+  <li><strong>Statement import from a PDF or photo:</strong> the file.</li>
+  <li><strong>Voice input</strong>, where the browser or system can't turn speech into text itself: the recording.</li>
+  <li><strong>Insights and the weekly summary:</strong> totals by category.</li>
+</ul>
+<p>Your name, email address and password are never sent. Google's handling of this data is governed by the <a href="{{ site.gemini_terms }}" rel="noopener">Gemini API terms</a>; on the free tier, Google may use it to improve its products. In the desktop app you can remove your key at any time, which turns AI off.</p>
+
+<h2 id="security">Security</h2>
+<p>The website is served over HTTPS. Passwords are stored only as salted hashes, sign-in sessions are signed, sign-in attempts are rate-limited, and changes need a header other websites can't send. No system is perfectly secure, and PanNex doesn't claim any certification. Because PanNex is open source, anyone can <a href="{{ site.github }}" rel="noopener">read exactly how it works</a>.</p>
+
+<h2 id="changes">Changes and questions</h2>
+<p>If this policy changes, the new version is published here with a new date, and the history is public on GitHub. Questions about privacy? <a href="{{ site.new_issue }}" rel="noopener">Open an issue</a>, and leave out any personal or financial details.</p>
+</article></div>
+{% endblock %}

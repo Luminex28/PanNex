@@ -1,0 +1,356 @@
+{% extends "site/_base.html" %}
+{% block title %}PanNex · Your money. Your clarity. Your control.{% endblock %}
+{% block description %}PanNex is a free, open-source budgeting app. Track what you spend, see where it goes, plan your savings and split bills, in your browser or on your own computer.{% endblock %}
+{% block htmlattrs %}data-intro="1"{% endblock %}
+{% block head %}
+<script>
+/* Before first paint: does the intro play? Once per browser session, never with reduced motion, and the installed web app opens the app instead. */
+(function () {
+  var d = document.documentElement;
+  try {
+    if (matchMedia("(display-mode: standalone)").matches) { location.replace("/app"); return; }
+    var q = location.search, forced = /[?&]intro=1\b/.test(q);
+    var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!/[?&]intro=0\b/.test(q) && (forced || (!sessionStorage.getItem("pannex-intro") && !reduced)) && innerWidth > 0) d.classList.add("intro-on");
+    else d.classList.add("pre");
+  } catch (e) {}
+})();
+</script>
+<link rel="preload" href="{{ url_for('static', filename='site/notes.js', v=asset_v) }}" as="script">
+{% endblock %}
+
+{% set cats = {} %}{% for c in sample.categories %}{% set _ = cats.update({c.name: c}) %}{% endfor %}
+{% macro txn(r, flip='') -%}
+{% set c = cats[r.c] %}
+<li class="txn" {% if flip %}data-flip="{{ flip }}"{% endif %} style="--c: {{ c.color }}">
+  <span class="ci"><svg aria-hidden="true"><use href="#i-{{ c.icon }}"/></svg></span>
+  <span><b>{{ r.d }}</b><small>{{ r.c }} · {{ r.w }}</small></span>
+  <span class="amt">−{{ r.a|inr }}</span>
+</li>
+{%- endmacro %}
+
+{% block beforemain %}
+<div class="intro" id="intro" aria-hidden="true">
+  <canvas class="rain" id="rain"></canvas>
+  <p class="intro-q" id="intro-q"><span class="w">Where</span> <span class="w">does</span> <span class="w">your</span> <span class="w money">money</span> <span class="w">go?</span></p>
+  <div class="intro-clarity" id="intro-clarity">
+    <h2 id="intro-now">Now you know.</h2>
+    <div class="ic-grid">
+      <ul class="ic-rows" id="ic-rows">
+        {{ txn(sample.recent[2], 'groceries') }}
+        {{ txn(sample.recent[4], 'rent') }}
+        {{ txn(sample.recent[1], 'metro') }}
+      </ul>
+      <svg class="ic-donut donut" id="ic-donut" viewBox="0 0 132 132"></svg>
+    </div>
+  </div>
+  <div class="intro-notes" id="intro-notes"></div>
+</div>
+<button class="btn btn-sm intro-skip" id="intro-skip" type="button">Skip intro</button>
+{% endblock %}
+
+{% block content %}
+<section class="hero" id="top">
+  <div class="wrap">
+    <div class="hero-copy">
+      <div>
+        <span class="badge hero-anim" style="transition-delay:.05s"><i></i>Free &amp; Open Source</span>
+        <h1>
+          <span class="line hero-anim" style="transition-delay:.12s">Your money.</span>
+          <span class="line hero-anim" style="transition-delay:.24s">Your clarity.</span>
+          <span class="line hero-anim" style="transition-delay:.36s">Your control.</span>
+        </h1>
+      </div>
+      <div class="hero-side hero-anim" style="transition-delay:.5s">
+        <p class="lede">Track your expenses, understand your spending habits and take control of your financial life with PanNex.</p>
+        <div class="actions">
+          <a class="btn btn-primary magnetic" href="{{ site.app }}">Open PanNex <span class="arrow ne" aria-hidden="true">↗</span></a>
+          <a class="btn magnetic" href="{{ site.demo }}" data-demo>Try Live Demo <span class="arrow" aria-hidden="true">→</span></a>
+        </div>
+        <p class="dl-line"><svg width="15" height="15" aria-hidden="true"><use href="#i-download"/></svg><a href="{{ site.download }}" data-dl-link>Download for Desktop</a><span data-dl-meta>Linux and Windows, free</span></p>
+      </div>
+    </div>
+
+    <div class="stage hero-anim" style="transition-delay:.62s">
+      <div class="dash" id="dash">
+        <div class="dash-top"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="dash-url"><svg aria-hidden="true"><use href="#s-lock"/></svg>pannex.vercel.app/app</span><span style="width:46px"></span></div>
+        <div class="dash-body">
+          <div class="dash-side" aria-hidden="true">
+            <span class="brand">{% include "_logo.html" %}<span>Pan<span class="nex">Nex</span></span></span>
+            <span class="on"><svg><use href="#i-grid"/></svg>Dashboard</span>
+            <span><svg><use href="#i-chart"/></svg>Insights</span>
+            <span><svg><use href="#i-plus"/></svg>Add expense</span>
+            <span><svg><use href="#i-list"/></svg>Expenses</span>
+            <span><svg><use href="#i-users"/></svg>Split bills</span>
+            <span><svg><use href="#i-chat"/></svg>Assistant</span>
+            <span><svg><use href="#i-target"/></svg>Plan</span>
+          </div>
+          <div class="dash-main">
+            <div class="dash-head">
+              <h3>Good evening, {{ sample.name }}</h3><span class="pill">29 Dec 2026</span>
+              <form class="quick" id="quick" autocomplete="off">
+                <label class="sr-only" for="quick-in">Add expenses the way you'd say them</label>
+                <input id="quick-in" placeholder="chai 20, auto 80" maxlength="80">
+                <button>Add</button>
+              </form>
+            </div>
+            <p class="toast-line" id="quick-msg" role="status" aria-live="polite"></p>
+            <div class="kpis">
+              <div class="kpi"><small>Balance <span>2 days left</span></small><span class="v pos num" data-count="{{ sample.saved }}" data-k="balance">{{ sample.saved|inr }}</span>
+                <small>of {{ sample.income|inr }} income</small></div>
+              <div class="kpi"><small>Expenses <span data-k="cap-pct">94% of cap</span></small><span class="v num" data-count="{{ sample.spent }}" data-k="spent">{{ sample.spent|inr }}</span>
+                <div class="bar"><i data-k="cap-bar" style="--w:94%"></i></div></div>
+              <div class="kpi"><small>Saved this month <span data-k="save-pct">17% of income</span></small><span class="v num" data-count="{{ sample.saved }}" data-k="saved">{{ sample.saved|inr }}</span>
+                <div class="bar"><i data-k="save-bar" style="--w:17%;--c:var(--mint)"></i></div></div>
+            </div>
+            <div class="dash-grid">
+              <div class="panel">
+                <div class="panel-h"><h4>Spending pace</h4>
+                  <div class="seg" role="group" aria-label="Period"><button type="button" aria-pressed="true" data-pace="week">This week</button><button type="button" aria-pressed="false" data-pace="month">This month</button></div></div>
+                <div class="bars" id="pace-bars"></div><div class="bar-labels" id="pace-labels" aria-hidden="true"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-h"><h4>Where it went</h4><span class="pill">{{ sample.month.split(' ')[0] }}</span></div>
+                <div class="donut-wrap"><div class="donut-center"><svg class="donut" id="hero-donut" viewBox="0 0 132 132" role="img" aria-label="Spending by category"></svg>
+                  <div class="c"><b class="num" data-k="spent-c">{{ sample.spent|inr }}</b><small>spent</small></div></div>
+                  <ul class="legend" id="hero-legend"></ul></div>
+              </div>
+              <div class="panel" style="grid-column:1/-1">
+                <div class="panel-h"><h4>Recent activity</h4><span class="pill">{{ sample.recent|length }} latest</span></div>
+                <ul class="activity" id="activity" style="list-style:none;margin:0;padding:0">
+                  {% for r in sample.recent[:4] %}{{ txn(r, {2: 'groceries', 1: 'metro'}.get(loop.index0, '')) }}{% endfor %}
+                  {{ txn(sample.recent[4], 'rent') }}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="hint">Try the box at the top: type <kbd>chai 20, auto 80</kbd> and press Enter. It's sample data, so nothing is saved.</p>
+  </div>
+</section>
+
+<section class="section" id="features">
+  <div class="wrap">
+    <div class="s-head"><span class="kicker">Understand your spending</span>
+      <h2>Every transaction tells a story.</h2>
+      <p>PanNex turns a stream of small payments into something you can read: where it went, how it compares with last month, and what's left.</p></div>
+    <div class="story">
+      <div class="story-steps" id="flow-steps">
+        <div class="step" data-step="0"><h3>Add it the way you'd say it</h3>
+          <p>Type a few words or say them out loud. PanNex finds the amounts, picks a category for each and logs them in one go.</p>
+          <span class="eg">chai 20, auto 80</span></div>
+        <div class="step" data-step="1"><h3>Sorted the moment it lands</h3>
+          <p>Every expense joins a category, and every category keeps a running total against its budget. Built-in rules handle everyday words like Swiggy or Ola; with AI on, unusual descriptions get sorted too.</p></div>
+        <div class="step" data-step="2"><h3>Bring in a whole month at once</h3>
+          <p>Import a bank or UPI statement. CSV files are read by PanNex itself; PDFs and photos of statements are read with AI.</p></div>
+      </div>
+      <div class="story-pin"><div class="visual" id="flow"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="charts">
+  <div class="wrap">
+    <div class="s-head"><span class="kicker">See the bigger picture</span>
+      <h2>See where it all goes.</h2>
+      <p>The same numbers, four ways. Pick a view and point at anything to see the figure behind it.</p></div>
+    <div class="charts">
+      <div class="chart-tabs" role="tablist" aria-label="Charts">
+        <button type="button" role="tab" id="t-cat" aria-controls="p-cat" aria-selected="true"><b>By category</b><small>What each part of life costs</small></button>
+        <button type="button" role="tab" id="t-trend" aria-controls="p-trend" aria-selected="false" tabindex="-1"><b>Monthly trend</b><small>Six months side by side</small></button>
+        <button type="button" role="tab" id="t-pace" aria-controls="p-pace" aria-selected="false" tabindex="-1"><b>Daily pace</b><small>Each day against your daily room</small></button>
+        <button type="button" role="tab" id="t-nws" aria-controls="p-nws" aria-selected="false" tabindex="-1"><b>Needs, wants, savings</b><small>Your month against 50/30/20</small></button>
+      </div>
+      <div class="chart-stage">
+        <div class="chart-pane" role="tabpanel" id="p-cat" aria-labelledby="t-cat">
+          <div class="ph"><b class="num">{{ sample.spent|inr }}</b><small>spent in {{ sample.month }}</small></div>
+          <div class="big-donut"><div class="donut-center"><svg class="donut" id="big-donut" viewBox="0 0 132 132" role="img" aria-label="Spending by category"></svg>
+            <div class="c"><b class="num" id="big-donut-v">{{ sample.spent|inr }}</b><small id="big-donut-l">all categories</small></div></div>
+            <ul class="legend" id="big-legend"></ul></div>
+        </div>
+        <div class="chart-pane" role="tabpanel" id="p-trend" aria-labelledby="t-trend" hidden>
+          <div class="ph"><b class="num">+{{ (sample.spent - sample.last_spent)|inr }}</b><small>more than November, mostly food delivery and shopping</small></div>
+          <div class="bars" id="trend-bars"></div><div class="bar-labels" id="trend-labels" aria-hidden="true"></div>
+        </div>
+        <div class="chart-pane" role="tabpanel" id="p-pace" aria-labelledby="t-pace" hidden>
+          <div class="ph"><b class="num">{{ sample.daily_budget|inr }}<span style="font-size:.5em;color:var(--text-3)"> a day</span></b><small>is your daily room. Thursday went over it.</small></div>
+          <div class="bars" id="pace2-bars"></div><div class="bar-labels" id="pace2-labels" aria-hidden="true"></div>
+        </div>
+        <div class="chart-pane" role="tabpanel" id="p-nws" aria-labelledby="t-nws" hidden>
+          <div class="ph"><b class="num">{{ sample.income|inr }}</b><small>income in {{ sample.month }}</small></div>
+          <div class="nws" id="nws"></div>
+        </div>
+        <p class="chart-note">Sample data. In PanNex these charts are drawn from your own expenses.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="habits">
+  <div class="wrap">
+    <div class="s-head"><span class="kicker">Build better financial habits</span>
+      <h2>Small decisions. Bigger savings.</h2>
+      <p>Budgets that warn you early, a quick way to test a change before you make it, and goals with a monthly number attached.</p></div>
+    <div class="habits">
+      <article class="habit w7">
+        <h3>Budgets that speak up</h3>
+        <p>Give any category a monthly limit. PanNex tells you when you're close, not after the month is gone.</p>
+        <div class="cat-bars" id="cap-bars"></div>
+        <div class="alerts" id="alerts"></div>
+      </article>
+      <article class="habit w5">
+        <h3>What if you cut back?</h3>
+        <p>Pick a category and a percentage. The numbers are worked out from your own month, not guessed.</p>
+        <div class="whatif">
+          <label>Category <select id="wi-cat"></select></label>
+          <label for="wi-pct">Cut by <b class="num" id="wi-pct-v">20%</b></label>
+          <input type="range" id="wi-pct" min="5" max="50" step="5" value="20">
+          <div class="whatif-out"><div><small>Saved each month</small><b class="num pos" id="wi-month">₹1,048</b></div>
+            <div><small>Saved over a year</small><b class="num" id="wi-year">₹12,576</b></div></div>
+        </div>
+      </article>
+      <article class="habit w5">
+        <h3>Goals with a plan</h3>
+        <p>Set a target and a date. PanNex shares what's left of your income between your goals.</p>
+        <div class="goals">
+          {% for gl in sample.goals %}
+          <div class="goal"><b>{{ gl.name }}</b><span>{{ gl.saved|inr }} of {{ gl.target|inr }}</span>
+            <div class="track"><i style="--w: {{ (100 * gl.saved / gl.target)|round(1) }}%"></i></div><small>{{ gl.note }}</small></div>
+          {% endfor %}
+        </div>
+      </article>
+      <article class="habit w7">
+        <h3>Split bills at home</h3>
+        <p>Flatmates and family join a household with a one-time code. Everyone adds shared costs, and PanNex works out the fewest payments to settle up. Nobody sees anyone else's income or personal spending.</p>
+        <div class="alerts">
+          <div class="alert" style="grid-template-columns:auto 1fr auto"><i style="background:var(--mint)"></i><span>Riya pays you</span><b class="num">₹640</b></div>
+          <div class="alert" style="grid-template-columns:auto 1fr auto"><i style="background:var(--gold)"></i><span>You pay Kabir</span><b class="num">₹210</b></div>
+          <div class="alert" style="grid-template-columns:auto 1fr auto"><i style="background:var(--text-3)"></i><span>Electricity, split three ways</span><b class="num">₹383 each</b></div>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="assistant">
+  <div class="wrap">
+    <div class="s-head"><span class="kicker">AI-powered insights</span>
+      <h2>Understand the numbers behind your habits.</h2></div>
+    <div class="ai">
+      <div class="chat" id="chat" aria-live="polite">
+        <div class="chat-top"><span>Assistant</span><span>Example answers from the sample data</span></div>
+        <div class="chat-log" id="chat-log" style="display:grid;gap:14px"></div>
+        <div class="chat-foot" role="group" aria-label="Example questions">
+          <button type="button" class="chip" data-q="0" aria-pressed="true">Why did I spend more this month?</button>
+          <button type="button" class="chip" data-q="1" aria-pressed="false">How much can I spend today?</button>
+          <button type="button" class="chip" data-q="2" aria-pressed="false">Where can I cut back?</button>
+        </div>
+      </div>
+      <div>
+        <div class="facts">
+          <div class="fact"><b>Optional, always</b><p>PanNex works fully without AI. Built-in rules sort expenses, answer common questions and read CSV statements.</p></div>
+          <div class="fact"><b>On the website, AI is on</b><p>It runs through PanNex's own Google Gemini key. On the desktop app, AI stays off until you add your own free key.</p></div>
+          <div class="fact"><b>What's shared, and when</b><p>Only when you use an AI feature. For a question: this month's totals by category, your income, savings goals and up to 25 of this month's expenses. For a statement: the file. For voice: the recording. It goes to Google Gemini to answer.</p></div>
+          <div class="fact"><b>You can tell which one answered</b><p>Every answer is labelled Gemini AI or Built-in rules. It helps with budgeting and never gives investment, tax or legal advice.</p></div>
+        </div>
+        <div class="actions"><a class="btn btn-primary magnetic" href="{{ site.docs_ai }}">Set Up AI <span class="arrow" aria-hidden="true">→</span></a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="privacy">
+  <div class="wrap privacy">
+    <div>
+      <span class="kicker">Privacy</span>
+      <h2 class="big">Your finances.<br>Your business.</h2>
+      <p class="muted" style="font-size:18px;margin-top:24px;max-width:34em">No ads, no analytics, no tracking scripts. Here is exactly where your data lives in each version of PanNex.</p>
+      <div class="modes">
+        <div class="mode"><h3>Desktop app <span class="tag">On your computer</span></h3>
+          <p>Your data is a database file on your own computer, with no PanNex account on any server. It works offline. On Linux, only your user account can read it. The internet is used only for AI, if you turn it on, and to load fonts.</p></div>
+        <div class="mode"><h3>Website <span class="tag">In your account</span></h3>
+          <p>Your data is kept in PanNex's database so you can use it on any device and share bills with your household. Passwords are stored as salted hashes, never as text. Export your expenses as CSV, or delete your account and everything in it, from Account.</p></div>
+        <div class="mode"><h3>AI <span class="tag">Only when used</span></h3>
+          <p>AI features send what they need to Google Gemini, and nothing is sent until you use one. On the desktop app, AI is off until you add a key, and you can remove it at any time.</p></div>
+      </div>
+      <div class="actions">
+        <a class="btn magnetic" href="{{ site.privacy }}">Read Privacy Policy <span class="arrow" aria-hidden="true">→</span></a>
+        <a class="btn btn-quiet" href="{{ site.github }}" rel="noopener"><svg aria-hidden="true"><use href="#s-github"/></svg>Explore Source Code <span class="arrow ne" aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+    <div class="vault" aria-hidden="true">
+      <svg viewBox="0 0 400 400" id="vault">
+        <defs>
+          <path id="orbit1" d="M200 60a140 140 0 1 1 0 280a140 140 0 1 1 0-280"/>
+          <path id="orbit2" d="M200 100a100 100 0 1 0 0 200a100 100 0 1 0 0-200"/>
+          <path id="away" d="M290 150 C 330 120, 350 90, 372 52"/>
+        </defs>
+        <circle class="ring" cx="200" cy="200" r="182"/>
+        <circle class="ring r2" cx="200" cy="200" r="140"/>
+        <circle class="ring r3" cx="200" cy="200" r="100"/>
+        <rect class="core" x="138" y="146" width="124" height="108" rx="18"/>
+        <line class="rowline m" x1="158" y1="174" x2="214" y2="174"/><line class="rowline" x1="228" y1="174" x2="242" y2="174"/>
+        <line class="rowline" x1="158" y1="200" x2="200" y2="200"/><line class="rowline" x1="220" y1="200" x2="242" y2="200"/>
+        <line class="rowline" x1="158" y1="226" x2="226" y2="226"/><line class="rowline" x1="234" y1="226" x2="242" y2="226"/>
+        <circle class="pkt" r="3.5"><animateMotion dur="14s" repeatCount="indefinite"><mpath href="#orbit1"/></animateMotion></circle>
+        <circle class="pkt" r="3"><animateMotion dur="9s" repeatCount="indefinite" begin="-3s"><mpath href="#orbit2"/></animateMotion></circle>
+        <circle class="pkt" r="2.5" opacity=".6"><animateMotion dur="14s" repeatCount="indefinite" begin="-7s"><mpath href="#orbit1"/></animateMotion></circle>
+        <circle class="pkt out" r="3"><animateMotion dur="6s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.35;1" calcMode="linear"><mpath href="#away"/></animateMotion>
+          <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.05;.3;.36;1" dur="6s" repeatCount="indefinite"/></circle>
+        <text x="200" y="290" text-anchor="middle">Your data</text>
+        <text x="372" y="40" text-anchor="end" style="font-size:12px">Gemini, only for AI</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="section free" id="open-source">
+  <div class="wrap">
+    <span class="kicker">Free and open source</span>
+    <h2 class="big">Financial freedom<br>shouldn't cost you anything.</h2>
+    <div class="zero"><b><span class="sym" data-cur-sym>₹</span>0</b><span>Forever free.</span></div>
+    <div class="oss">
+      <div>
+        <p>PanNex is released under the MIT License: you can read every line, run it yourself, change it and share it, for any purpose, at no cost. There's no paid plan and no ads.</p>
+        <p>Found a bug or have an idea? Open an issue. Want to fix something? Fork the project, run the tests with <code>python -m unittest discover -s tests</code>, and send a pull request.</p>
+        <div class="actions" style="margin-top:28px">
+          <a class="btn btn-primary magnetic" href="{{ site.github }}" rel="noopener"><svg aria-hidden="true"><use href="#s-github"/></svg>View on GitHub <span class="arrow ne" aria-hidden="true">↗</span></a>
+          <a class="btn magnetic" href="{{ site.docs_contributing }}">Contribute to PanNex <span class="arrow" aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <div>
+        <div class="stats" id="gh-stats" hidden>
+          <div><b class="num" data-gh="stars">–</b><small>Stars</small></div>
+          <div><b class="num" data-gh="forks">–</b><small>Forks</small></div>
+          <div><b class="num" data-gh="contributors">–</b><small>Contributors</small></div>
+          <div><b class="num" data-gh="release">–</b><small data-gh="release-date">Latest release</small></div>
+        </div>
+        <p class="stats-note" id="gh-note">Live from GitHub.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="final" id="start">
+  <div class="floaters" id="floaters" aria-hidden="true"></div>
+  <div class="final-in wrap">
+    <h2>Know where your money goes.</h2>
+    <p>Start taking control of your finances today.</p>
+    <div class="actions">
+      <a class="btn btn-primary magnetic" href="{{ site.app }}">Open PanNex <span class="arrow ne" aria-hidden="true">↗</span></a>
+      <a class="btn magnetic" href="{{ site.demo }}" data-demo>Try Demo</a>
+      <a class="btn btn-quiet" href="{{ site.download }}" data-dl-link><svg aria-hidden="true"><use href="#i-download"/></svg>Download</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>window.SAMPLE = {{ sample|tojson }};</script>
+<script src="{{ url_for('static', filename='site/notes.js', v=asset_v) }}" defer></script>
+<script src="{{ url_for('static', filename='site/home.js', v=asset_v) }}" defer></script>
+<script src="{{ url_for('static', filename='site/intro.js', v=asset_v) }}" defer></script>
+{% endblock %}

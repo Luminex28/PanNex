@@ -31,7 +31,7 @@
     <a class="side-link" href="/app/budgets" {% if page == 'budgets' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-target"/></svg><span>Plan</span></a>
     <a class="side-link" href="/app/import" {% if page == 'import' %}aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-upload"/></svg><span>Import statement</span></a>
     <a class="side-link" href="/app/report"><svg aria-hidden="true"><use href="#i-print"/></svg><span>Monthly report</span></a>
-    {% if not desktop %}<a class="side-link get-desktop" href="/#download" hidden><svg aria-hidden="true"><use href="#i-download"/></svg><span data-dl-label>Get the desktop app</span></a>{% endif %}
+    {% if not desktop %}<a class="side-link get-desktop" href="/download" hidden><svg aria-hidden="true"><use href="#i-download"/></svg><span data-dl-label>Get the desktop app</span></a>{% endif %}
   </nav>
   <a class="side-user" href="/app/account" {% if page == 'account' %}aria-current="page"{% endif %}>
     <span class="av">{% if avatar_photo %}<img src="{{ avatar_photo }}" alt="">{% elif avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</span>
@@ -47,12 +47,14 @@
     <input type="search" name="q" placeholder="Search this month's expenses…" aria-label="Search expenses" autocomplete="off">
   </form>
   <span class="spacer"></span>
-  {% if not desktop %}<a class="top-dl get-desktop" href="/#download" hidden aria-label="Download the desktop app" title="Download the desktop app"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg></a>{% endif %}
+  {% if not desktop %}<a class="top-dl get-desktop" href="/download" hidden aria-label="Download the desktop app" title="Download the desktop app"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg></a>{% endif %}
   <span class="pill top-pill {{ 'live' if ai_live else '' }}" title="{{ 'Gemini key detected' if ai_live else 'No GEMINI_API_KEY set: using built-in rules' }}">{{ 'AI on' if ai_live else 'AI off' }}</span>
   <a class="avatar" href="/app/account" aria-label="Account" title="{{ user_name }}">{% if avatar_photo %}<img src="{{ avatar_photo }}" alt="">{% elif avatar %}{{ avatar }}{% else %}<svg class="ico"><use href="#i-user"/></svg>{% endif %}</a>
 </header>
 {% endif %}
-<main>{% block content %}{% endblock %}</main>
+<main>{% if is_guest and tabs %}<div class="demo-bar" role="note"><span>You're exploring PanNex with sample data.</span>
+  <button type="button" class="link-btn" id="demo-reset">Reset sample data</button>
+  <a class="btn primary small" href="/app/login?mode=signup">Start using PanNex <span aria-hidden="true">→</span></a></div>{% endif %}{% block content %}{% endblock %}</main>
 
 {% if tabs %}<nav class="tabbar" aria-label="Main">
   {% for key, href, label, icon in tabs %}

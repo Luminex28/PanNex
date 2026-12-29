@@ -1,0 +1,157 @@
+{% extends "site/_base.html" %}
+{% block description %}Download PanNex for Windows or Linux: a free, open-source budgeting app that keeps your data on your own computer.{% endblock %}
+{% block content %}
+<section class="page-hero">
+  <div class="wrap">
+    <span class="kicker">Download</span>
+    <h1>Your finances. Anywhere.</h1>
+    <p>Take PanNex offline and manage your money on your own device.</p>
+    <p class="rel-meta" id="rel-meta">Checking the latest release on GitHub…</p>
+    <div class="actions">
+      <a class="btn btn-primary magnetic" id="main-dl" href="#platforms"><svg aria-hidden="true"><use href="#i-download"/></svg><span>Choose your system</span></a>
+      <a class="btn" href="{{ site.releases }}" rel="noopener">View All Releases <span class="arrow ne" aria-hidden="true">↗</span></a>
+      <a class="btn btn-quiet" href="{{ site.docs_install }}">Installation Guide</a>
+      <a class="btn btn-quiet" href="{{ site.docs_ai }}">Configure AI</a>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="platforms">
+  <div class="platforms">
+    <article class="plat" data-os="windows">
+      <div class="plat-h">
+        <span class="ico"><svg aria-hidden="true"><use href="#s-windows"/></svg></span>
+        <h2>Windows <span class="you">Your system</span></h2>
+        <p>A portable app: download it and double-click. Nothing is installed, and your data stays in your user folder.</p>
+        <dl><dt>Needs</dt><dd>Windows 10 or 11, 64-bit (x64)</dd><dt>Data</dt><dd><code>%LOCALAPPDATA%\PanNex</code></dd></dl>
+      </div>
+      <div class="files">
+        <div class="file" data-asset="exe">
+          <h3>Portable app (.exe)</h3><span class="fm" data-meta>Latest version</span>
+          <a class="btn btn-primary btn-sm" data-href href="{{ site.releases }}/latest" rel="noopener"><svg aria-hidden="true"><use href="#i-download"/></svg>Download</a>
+          <details><summary>How to install</summary><div>
+            <p>Double-click <code>PanNex-Portable-…-x64.exe</code>. The app isn't signed yet, so Windows may say it “protected your PC”: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+          </div></details>
+        </div>
+        <div class="file" data-asset="zip">
+          <h3>Folder (.zip)</h3><span class="fm" data-meta>Latest version</span>
+          <a class="btn btn-sm" data-href href="{{ site.releases }}/latest" rel="noopener"><svg aria-hidden="true"><use href="#i-download"/></svg>Download</a>
+          <details><summary>How to install</summary><div><p>Unzip it anywhere, then run <code>PanNex.exe</code> inside the folder.</p></div></details>
+        </div>
+      </div>
+    </article>
+
+    <article class="plat" data-os="linux">
+      <div class="plat-h">
+        <span class="ico"><svg aria-hidden="true"><use href="#s-linux"/></svg></span>
+        <h2>Linux <span class="you">Your system</span></h2>
+        <p>A package for Arch and for Debian-based systems, or one AppImage file for almost any distribution.</p>
+        <dl><dt>Needs</dt><dd>64-bit (x86-64)</dd><dt>Data</dt><dd><code>~/.local/share/pannex</code></dd></dl>
+      </div>
+      <div class="files">
+        <div class="file" data-asset="pacman">
+          <h3>Arch Linux (.pacman)</h3><span class="fm" data-meta>Latest version</span>
+          <a class="btn btn-sm" data-href href="{{ site.releases }}/latest" rel="noopener"><svg aria-hidden="true"><use href="#i-download"/></svg>Download</a>
+          <details><summary>How to install</summary><div><pre data-lang="bash">sudo pacman -U ~/Downloads/PanNex-*.pacman</pre></div></details>
+        </div>
+        <div class="file" data-asset="deb">
+          <h3>Ubuntu, Debian, Mint (.deb)</h3><span class="fm" data-meta>Latest version</span>
+          <a class="btn btn-sm" data-href href="{{ site.releases }}/latest" rel="noopener"><svg aria-hidden="true"><use href="#i-download"/></svg>Download</a>
+          <details><summary>How to install</summary><div><pre data-lang="bash">sudo apt install ~/Downloads/PanNex-*.deb</pre></div></details>
+        </div>
+        <div class="file" data-asset="appimage">
+          <h3>Any distribution (AppImage)</h3><span class="fm" data-meta>Latest version</span>
+          <a class="btn btn-sm" data-href href="{{ site.releases }}/latest" rel="noopener"><svg aria-hidden="true"><use href="#i-download"/></svg>Download</a>
+          <details><summary>How to install</summary><div>
+            <pre data-lang="bash">chmod +x ~/Downloads/PanNex-*.AppImage
+~/Downloads/PanNex-*.AppImage</pre>
+            <p>If it won't start because FUSE 2 is missing, run it with <code>--appimage-extract-and-run</code>.</p>
+          </div></details>
+        </div>
+        <p class="fm" style="color:var(--text-3);font-size:14px">There's no .rpm package. On Fedora and openSUSE, use the AppImage.</p>
+      </div>
+    </article>
+
+    <article class="plat na" data-os="mac">
+      <div class="plat-h">
+        <span class="ico"><svg aria-hidden="true"><use href="#s-apple"/></svg></span>
+        <h2>macOS <span class="you">Your system</span></h2>
+        <p>There's no Mac app yet, for Apple silicon or Intel.</p>
+      </div>
+      <div class="files"><div class="na-box"><p>The web app works fully in Safari, Chrome or Firefox on a Mac, and keeps your data in your account.</p>
+        <a class="btn btn-sm" href="{{ site.app }}" style="justify-self:start">Open PanNex in the browser <span class="arrow ne" aria-hidden="true">↗</span></a></div></div>
+    </article>
+
+    <article class="plat na" data-os="phone">
+      <div class="plat-h">
+        <span class="ico"><svg aria-hidden="true"><use href="#s-phone"/></svg></span>
+        <h2>Android and iPhone <span class="you">Your system</span></h2>
+        <p>No download needed: PanNex runs in your phone's browser and installs to your home screen like an app.</p>
+      </div>
+      <div class="files"><div class="na-box">
+        <p><strong>Android (Chrome):</strong> open PanNex, tap <strong>⋮</strong>, then <strong>Add to Home screen</strong> or <strong>Install app</strong>.<br>
+        <strong>iPhone (Safari):</strong> open PanNex, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>
+        <a class="btn btn-sm" href="{{ site.app }}" style="justify-self:start">Open PanNex <span class="arrow ne" aria-hidden="true">↗</span></a></div></div>
+    </article>
+  </div>
+
+  <div class="platforms">
+    <article class="notes-card" id="notes">
+      <h2>What's new</h2>
+      <div class="rel-notes" id="rel-notes"><p>The release notes load from GitHub.</p></div>
+      <div class="verify">
+        <p>Each release includes a <code>SHA256SUMS</code> file. To check a download, put it in the same folder and run:</p>
+        <pre data-lang="bash">sha256sum -c SHA256SUMS-*.txt --ignore-missing</pre>
+      </div>
+    </article>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const P = { exe: /^PanNex-Portable-.*\.exe$/, zip: /x64\.zip$/, pacman: /\.pacman$/, deb: /amd64\.deb$/, appimage: /\.AppImage$/ };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const start = () => {
+    const S = window.PanNexSite, os = S.platform();
+    const card = $(`.plat[data-os="${os === "chromeos" ? "phone" : os}"]`);
+    if (card) { card.classList.add("mine"); card.parentElement.prepend(card); }
+    S.latestRelease().then((rel) => {
+      const v = rel.tag.replace(/^v/, ""), when = S.day(rel.published);
+      $("#rel-meta").textContent = `Version ${v}, released ${when}. Free and open source.`;
+      $$(".file[data-asset]").forEach((f) => {
+        const a = rel.assets.find((x) => P[f.dataset.asset].test(x.name));
+        if (!a) { f.hidden = true; return; }
+        $("[data-href]", f).href = a.url;
+        $("[data-meta]", f).textContent = `${a.name} · ${S.mb(a.size)} · ${when}`;
+      });
+      const main = { windows: "exe", linux: "appimage" }[os], file = main && $(`.file[data-asset="${main}"] [data-href]`);
+      const btn = $("#main-dl");
+      if (file && /\/download\//.test(file.href)) { btn.href = file.href; $("span", btn).textContent = os === "windows" ? "Download for Windows" : "Download the AppImage"; }
+      else if (os === "mac" || os === "phone" || os === "chromeos") { btn.href = window.SITE.app; $("span", btn).textContent = "Open the web app"; }
+      // release notes: GitHub's Markdown, shown as plain paragraphs, lists and code
+      const lines = rel.body.split(/\r?\n/);
+      let html = "", list = false;
+      const inline = (t) => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" rel="noopener">$1</a>').replace(/(^|\s)(https?:\/\/[^\s<]+)/g, '$1<a href="$2" rel="noopener">$2</a>');
+      for (const l of lines) {
+        const li = /^\s*[-*] (.*)/.exec(l);
+        if (li) { if (!list) { html += "<ul>"; list = true; } html += `<li>${inline(li[1])}</li>`; continue; }
+        if (list) { html += "</ul>"; list = false; }
+        if (/^#+\s/.test(l)) html += `<p><strong>${inline(l.replace(/^#+\s/, ""))}</strong></p>`;
+        else if (l.trim()) html += `<p>${inline(l)}</p>`;
+      }
+      if (list) html += "</ul>";
+      $("#rel-notes").innerHTML = `<p><strong>PanNex ${esc(v)}</strong>, ${esc(when)}</p>` + (html || "<p>No notes for this release.</p>") +
+        `<p><a href="${esc(rel.url)}" rel="noopener">This release on GitHub ↗</a></p>`;
+    }).catch(() => {
+      $("#rel-meta").textContent = "GitHub couldn't be reached just now, so the buttons open the latest release page instead.";
+      $("#rel-notes").innerHTML = `<p>See <a href="${window.SITE.releases}" rel="noopener">all releases on GitHub</a>.</p>`;
+    });
+  };
+  if (window.PanNexSite) start(); else addEventListener("DOMContentLoaded", start);
+})();
+</script>
+{% endblock %}

@@ -5,7 +5,7 @@ expenses by typing them like a message ("coffee 80 and lunch 200"); see what's l
 save on one screen; split bills with the people you live with. Amounts are in rupees and the assistant explains money
 basics in plain language.
 
-- **Website:** https://pannex.vercel.app (what PanNex is, plus downloads)
+- **Website:** https://pannex.vercel.app: what PanNex is, [downloads](https://pannex.vercel.app/download), [docs](https://pannex.vercel.app/docs) (including [AI setup](https://pannex.vercel.app/docs/ai-setup)) and a [live demo](https://pannex.vercel.app/demo). Its pages are in `templates/site/` and `static/site/`; every link it uses is in `site_config.py`
 - **Web app:** https://pannex.vercel.app/app (installs to your phone's home screen)
 - **Desktop app for Linux and Windows:** https://luminex28.github.io/PanNex/ (everything stays on your computer)
 - **Releases:** https://github.com/Luminex28/PanNex/releases

@@ -1,0 +1,45 @@
+{% extends "site/docs/_layout.html" %}
+{% block description %}Install the PanNex desktop app on Windows, Arch Linux, Ubuntu, Debian or any Linux with the AppImage. Check your download, update and uninstall.{% endblock %}
+{% block doc %}
+<h1>Install the desktop app</h1>
+<p class="lead">The desktop app is PanNex with everything on your own computer: no account on a server, and it works offline. It's built for Windows and Linux on 64-bit (x86-64) machines.</p>
+<p><a class="btn btn-primary btn-sm" href="{{ site.download }}"><svg aria-hidden="true"><use href="#i-download"/></svg>Go to downloads</a></p>
+
+<h2 id="windows">Windows 10 and 11</h2>
+<ol class="steps-doc">
+  <li><h3 id="win-download">Download the portable app</h3><p>Get <code>PanNex-Portable-…-x64.exe</code> from the <a href="{{ site.download }}">download page</a>. Prefer a folder? The <code>.zip</code> has the same app; unzip it anywhere.</p></li>
+  <li><h3 id="win-run">Open it</h3><p>Double-click the file. PanNex isn't signed yet, so Windows may say it “protected your PC”. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></li>
+  <li><h3 id="win-start">Create your account</h3><p>The account is stored only on this computer. Or choose <strong>Try the demo</strong> to look around with sample data first.</p></li>
+</ol>
+<p>Your data is kept in <code>%LOCALAPPDATA%\PanNex\data</code>, and settings such as your AI key in <code>%APPDATA%\PanNex</code>.</p>
+
+<h2 id="linux">Linux</h2>
+<h3 id="arch">Arch Linux and derivatives</h3>
+<pre data-lang="bash">sudo pacman -U ~/Downloads/PanNex-*.pacman</pre>
+<h3 id="debian">Ubuntu, Debian, Mint and derivatives</h3>
+<pre data-lang="bash">sudo apt install ~/Downloads/PanNex-*.deb</pre>
+<h3 id="appimage">Any other distribution: the AppImage</h3>
+<pre data-lang="bash">chmod +x ~/Downloads/PanNex-*.AppImage
+~/Downloads/PanNex-*.AppImage</pre>
+<p>If it won't start and mentions FUSE, your system lacks FUSE 2. Run it with <code>--appimage-extract-and-run</code> instead. There's no <code>.rpm</code>, so on Fedora and openSUSE use the AppImage.</p>
+<p>Packages add PanNex to your app launcher. Your data is kept in <code>~/.local/share/pannex</code> and settings in <code>~/.config/PanNex</code>, readable by your user only.</p>
+
+<h2 id="verify">Check your download</h2>
+<p>Every release has a <code>SHA256SUMS-&lt;version&gt;.txt</code> file. Download it into the same folder as the app, then:</p>
+<pre data-lang="bash" data-label="Linux"># prints OK next to each file you downloaded
+sha256sum -c SHA256SUMS-*.txt --ignore-missing</pre>
+<pre data-lang="bash" data-label="Windows PowerShell">Get-FileHash .\PanNex-Portable-*.exe -Algorithm SHA256</pre>
+<p>On Windows, compare the hash it prints with the line for that file in the SHA256SUMS file.</p>
+
+<h2 id="update">Update</h2>
+<p>Download the new version and install it the same way. Your data stays where it is, because it lives in your home folder, not inside the app. The <a href="{{ site.releases }}" rel="noopener">releases page</a> lists what changed.</p>
+
+<h2 id="uninstall">Uninstall</h2>
+<pre data-lang="bash" data-label="Arch"># remove the app (your data stays)
+sudo pacman -R pannex</pre>
+<pre data-lang="bash" data-label="Ubuntu, Debian, Mint">sudo apt remove pannex</pre>
+<p>For the AppImage or the Windows app, delete the file or folder. To also delete your data and settings, remove the folders listed above. That can't be undone, so export your expenses as CSV from <strong>Account</strong> first if you want to keep them.</p>
+
+<h2 id="next">Next</h2>
+<p>Want the assistant and statement reading from PDFs? <a href="{{ site.docs_ai }}">Enable AI</a> with a free Gemini key.</p>
+{% endblock %}

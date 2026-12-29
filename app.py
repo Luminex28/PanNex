@@ -27,6 +27,8 @@ import analytics  # noqa: E402
 import db  # noqa: E402
 import mailer  # noqa: E402
 import split_routes  # noqa: E402  (split bills and households)
+from money import inr  # noqa: E402
+from site_config import DOCS, SAMPLE, SITE  # noqa: E402
 import statement  # noqa: E402
 from accounts import GOOGLE_CLIENT_ID, _pw_version  # noqa: E402
 from web import DESKTOP, _clean_expense, _month_arg, err, rate_limited, reset_rate_limits  # noqa: E402,F401  (reset_rate_limits: used by tests)
@@ -43,7 +45,7 @@ ASSET_V = str(int(time.time()))  # changes on every deploy/restart so browsers f
 def _asset_version():
     return {"asset_v": ASSET_V, "desktop": DESKTOP, "can_reset": not DESKTOP or mailer.configured(),
             "google_client_id": "" if DESKTOP else GOOGLE_CLIENT_ID,
-            "upload_mb": statement.MAX_MB}
+            "upload_mb": statement.MAX_MB, "site": SITE}
 
 
 def _secret_key():
@@ -79,8 +81,9 @@ def _security_headers(resp):
     return resp
 
 
-_PUBLIC_PREFIXES = ("/static/", "/api/auth/")
-_PUBLIC_PATHS = {"/", "/app/login", "/app/reset", "/api/health", "/sw.js", "/manifest.webmanifest"}
+_PUBLIC_PREFIXES = ("/static/", "/api/auth/", "/docs/")
+_PUBLIC_PATHS = {"/", "/download", "/demo", "/docs", "/privacy", "/terms",   # the public website (site_config.py)
+                 "/app/login", "/app/reset", "/api/health", "/sw.js", "/manifest.webmanifest"}
 # The app's pages used to sit at the site root; old bookmarks, invite and reset links still work.
 _OLD_PAGES = {"/login", "/reset", "/welcome", "/add", "/insights", "/expenses", "/assistant", "/split",
               "/account", "/budgets", "/import", "/report"}
@@ -177,7 +180,8 @@ def _needs_welcome():
 def _page(name, template, title, tabs=True, **extra):
     full, first, sub = _who()
     return render_template(template, **extra, page=name, title=title, tabs=TABS if tabs else None, categories=db.user_categories(), category_meta=db.category_meta(),
-                           avatar=_avatar_letter(), avatar_photo=_avatar_photo(), ai_live=ai.gemini_enabled(), user_name=full, first_name=first, user_sub=sub)
+                           avatar=_avatar_letter(), avatar_photo=_avatar_photo(), ai_live=ai.gemini_enabled(), user_name=full, first_name=first, user_sub=sub,
+                           is_guest=bool(g.user and g.user["is_guest"]))
 
 
 @app.get("/app/login")
@@ -197,9 +201,68 @@ def page_reset():
 @app.get("/")
 def landing():
     """The public front page: what PanNex is, and where to download it. The desktop app goes straight to the app."""
+    return _site("home.html", "Money, made clear", sample=SAMPLE)
+
+
+# ---------------- public website (front page, downloads, docs) ----------------
+app.add_template_filter(lambda n: "₹" + inr(n), "inr")
+
+def _site(template, title, **extra):
+    """A page of the public website. The desktop app has no website: it opens the app instead."""
     if DESKTOP:
         return redirect("/app")
-    return render_template("landing.html")
+    return render_template("site/" + template, page_title=title, docs=DOCS, **extra)
+
+
+@app.get("/download")
+def site_download():
+    return _site("download.html", "Download")
+
+
+@app.get("/privacy")
+def site_privacy():
+    return _site("privacy.html", "Privacy")
+
+
+@app.get("/terms")
+def site_terms():
+    return _site("terms.html", "Terms of use")
+
+
+@app.get("/demo")
+def site_demo():
+    """Explore the app with sample data. A demo account is a separate account of its own, deleted after 7 days.
+    The account is made by a POST from the page (never by this GET), so link previews and prefetchers can't make one."""
+    if g.user and g.user["is_guest"]:
+        return redirect("/app")
+    return _site("demo.html", "Live demo", signed_in=bool(g.user))
+
+
+_DOC_INDEX = []
+
+
+def _doc_index():
+    """Search entries for the docs: each page, and each of its h2/h3 headings (read once from the templates)."""
+    if not _DOC_INDEX:
+        for d in DOCS:
+            url = "/docs" + ("/" + d["slug"] if d["slug"] else "")
+            _DOC_INDEX.append({"title": d["title"], "page": "Page", "url": url, "text": d["search"], "kind": "page"})
+            path = os.path.join(app.root_path, "templates", "site", "docs", (d["slug"] or "index") + ".html")
+            src = open(path, encoding="utf-8").read()
+            for m in re.finditer(r'<h([23]) id="([^"]+)">(.*?)</h\1>(?=(.{0,400}))', src, re.S):
+                text = re.sub(r"<[^>]+>|\{[{%].*?[%}]\}", " ", m.group(4))
+                _DOC_INDEX.append({"title": re.sub(r"<[^>]+>", "", m.group(3)), "page": d["title"], "url": f"{url}#{m.group(2)}",
+                                   "text": " ".join(text.split())[:240], "kind": "section"})
+    return _DOC_INDEX
+
+
+@app.get("/docs")
+@app.get("/docs/<slug>")
+def site_docs(slug=""):
+    doc = next((d for d in DOCS if d["slug"] == slug), None)
+    if doc is None:
+        return _site("docs/missing.html", "Page not found", doc=None, doc_index=_doc_index()), 404
+    return _site(f"docs/{slug or 'index'}.html", doc["title"], doc=doc, doc_index=_doc_index())
 
 
 @app.get("/app")

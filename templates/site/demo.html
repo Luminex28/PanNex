@@ -1,0 +1,51 @@
+{% extends "site/_base.html" %}
+{% block description %}Explore PanNex with sample data: add expenses, change categories, see the charts and ask the assistant, with no sign-up.{% endblock %}
+{% block content %}
+<section class="demo-box">
+  <div class="in">
+    {% if signed_in %}
+    <h1>You're already signed in.</h1>
+    <p>The demo is a separate account with sample data. To open it, sign out first; your own data stays as it is.</p>
+    <div class="actions" style="justify-content:center">
+      <a class="btn btn-primary" href="{{ site.app }}">Open my dashboard <span class="arrow ne" aria-hidden="true">↗</span></a>
+      <a class="btn" href="{{ site.app }}/account">Go to Account to sign out</a>
+    </div>
+    {% else %}
+    <span class="spinner" id="demo-spin" aria-hidden="true"></span>
+    <h1 id="demo-h">Opening the demo…</h1>
+    <p id="demo-p">You'll explore PanNex with a month of sample data. Add expenses, change categories, try the charts and the assistant. Nothing you enter is real, and the demo is deleted when you sign out or after 7 days.</p>
+    <div class="actions" style="justify-content:center" id="demo-actions" hidden>
+      <button class="btn btn-primary" type="button" id="demo-go">Try again</button>
+      <a class="btn" href="{{ site.login }}">Open the sign-in page</a>
+    </div>
+    <noscript><p><a class="btn btn-primary" href="{{ site.login }}">Continue to PanNex</a> and choose “Try the demo with sample data”.</p></noscript>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+{% if not signed_in %}
+<script>
+(function () {
+  async function go() {
+    document.getElementById("demo-actions").hidden = true;
+    document.getElementById("demo-spin").hidden = false;
+    try {
+      const r = await fetch("/api/auth/guest", { method: "POST", headers: { "Content-Type": "application/json", "X-BB": "1" }, body: "{}" });
+      if (r.ok) { location.replace(window.SITE.app); return; }
+      const d = await r.json().catch(() => ({}));
+      fail(d.error || "The demo couldn't start.");
+    } catch (_) { fail("PanNex couldn't be reached. Check your connection."); }
+  }
+  function fail(msg) {
+    document.getElementById("demo-spin").hidden = true;
+    document.getElementById("demo-h").textContent = "The demo didn't open";
+    document.getElementById("demo-p").textContent = msg + " Try again, or open the sign-in page and choose “Try the demo with sample data”.";
+    document.getElementById("demo-actions").hidden = false;
+  }
+  document.getElementById("demo-go").addEventListener("click", go);
+  go();
+})();
+</script>
+{% endif %}
+{% endblock %}

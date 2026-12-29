@@ -519,9 +519,11 @@ class AuthTests(unittest.TestCase):
         r = c.get("/")                                    # the public front page, not the sign-in screen
         html = r.get_data(as_text=True)
         self.assertEqual(r.status_code, 200)
-        self.assertIn('id="top-dl"', html)                # download button in the header
-        self.assertIn('id="try-demo"', html)              # one-click demo in the hero
+        self.assertIn('href="/download"', html)           # download in the navigation
+        self.assertIn("data-demo", html)                  # one-click demo in the hero
         self.assertIn('href="/app"', html)
+        self.assertIn('id="intro"', html)                 # the opening animation, over a page that's all there without it
+        self.assertIn("Your money.", html)
         self.assertNotIn('id="auth-form"', html)
         self.assertEqual(c.get("/app/").headers["Location"], "/app")
         r = c.get("/split?join=ABC123")                   # old invite, reset and bookmark links keep working
@@ -531,6 +533,33 @@ class AuthTests(unittest.TestCase):
         self.assertIn("get-desktop", c.get("/app/login").get_data(as_text=True))
         with mock.patch.object(app_module, "DESKTOP", True):   # the desktop app has no front page
             self.assertEqual(c.get("/").headers["Location"], "/app")
+
+    def test_website_pages(self):
+        c = new_client(guest=False)
+        def users():
+            with db.conn() as k:
+                return k.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
+        before = users()
+        for path in ("/download", "/privacy", "/terms", "/demo", "/docs", "/docs/install", "/docs/ai-setup", "/docs/faq", "/docs/contributing"):
+            r = c.get(path)
+            self.assertEqual(r.status_code, 200, path)
+            self.assertIn('class="nav"', r.get_data(as_text=True), path)
+        self.assertEqual(c.get("/docs/nope").status_code, 404)
+        docs = c.get("/docs/ai-setup").get_data(as_text=True)
+        self.assertIn("window.DOC_INDEX", docs)                        # docs search covers every page's headings
+        self.assertIn("#troubleshooting", docs)
+        self.assertIn("Opening the demo", c.get("/demo").get_data(as_text=True))
+        self.assertEqual(users(), before)                                  # opening /demo never makes an account by itself
+        with mock.patch.object(app_module, "DESKTOP", True):
+            self.assertEqual(c.get("/download").headers["Location"], "/app")
+
+    def test_demo_page_and_banner(self):
+        g = new_client()                                                   # a demo account
+        self.assertEqual(g.get("/demo").headers["Location"], "/app")
+        self.assertIn('id="demo-reset"', g.get("/app").get_data(as_text=True))
+        u = self.signup("real@example.com")
+        self.assertNotIn('id="demo-reset"', u.get("/app").get_data(as_text=True))
+        self.assertIn("already signed in", u.get("/demo").get_data(as_text=True))
 
     def test_csrf_header_required_for_writes(self):
         c = new_client()

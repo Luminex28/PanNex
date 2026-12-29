@@ -1313,3 +1313,10 @@ body.touring .tabbar { z-index: 20; }
 .top-dl .ico { width: 18px; height: 18px; }
 @media (min-width: 1100px) { .top-dl { display: none; } }   /* the sidebar has it */
 .auth-dl { width: 100%; margin-top: 10px; }
+
+/* demo accounts: a quiet reminder that this is sample data, with the way out */
+.demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 0; padding: 10px 12px 10px 16px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--fill-soft); font-size: 14px; color: var(--label2); }
+.demo-bar > span { flex: 1 1 220px; }
+.demo-bar .btn { min-height: 34px; white-space: nowrap; }
+.demo-bar .link-btn { white-space: nowrap; }

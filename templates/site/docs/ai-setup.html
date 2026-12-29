@@ -1,0 +1,120 @@
+{% extends "site/docs/_layout.html" %}
+{% block description %}How to turn on AI in the PanNex desktop app with your own free Google Gemini API key: what it does, what it sends, what it costs, and how to remove it.{% endblock %}
+{% block doc %}
+<h1>Enable AI in PanNex</h1>
+<p class="lead">PanNex works fully without AI. Add a free Google Gemini API key to the desktop app and you also get the assistant, smarter categories, statement reading from PDFs and photos, and voice input. It takes about two minutes.</p>
+
+<div class="callout ok"><b>Using the website?</b><span>AI is already on at <a href="{{ site.app }}">pannex.vercel.app/app</a>, through PanNex's own key. This guide is for the desktop app, where AI stays off until you add a key of your own.</span></div>
+
+<h2 id="what-it-adds">What AI adds</h2>
+<table>
+  <thead><tr><th>Feature</th><th>Without AI</th><th>With a Gemini key</th></tr></thead>
+  <tbody>
+    <tr><td>Assistant</td><td>Built-in rules answer common questions about your spending</td><td>Answers questions in your own words, from your own numbers</td></tr>
+    <tr><td>Categories</td><td>Keyword rules (Swiggy, Ola, rent…)</td><td>Unusual descriptions get sorted too</td></tr>
+    <tr><td>Statement import</td><td>CSV files from your bank or UPI app</td><td>Also PDFs and photos of statements</td></tr>
+    <tr><td>Voice input</td><td>Where the system's own speech recognition is available</td><td>Recordings are turned into text by Gemini</td></tr>
+    <tr><td>Insights and weekly summary</td><td>Written by built-in rules</td><td>Written by Gemini from this month's totals</td></tr>
+  </tbody>
+</table>
+
+<h2 id="steps">Set it up</h2>
+<ol class="steps-doc">
+  <li>
+    <h3 id="install">Download and install PanNex</h3>
+    <p>Get the desktop app for Windows or Linux from the <a href="{{ site.download }}">download page</a>. The <a href="{{ site.docs_install }}">installation guide</a> has the steps for each system.</p>
+  </li>
+  <li>
+    <h3 id="provider">Choose an AI provider</h3>
+    <p>PanNex supports one provider: <strong>Google Gemini</strong>, through Google AI Studio. There's nothing to choose between yet, and running a model on your own computer isn't supported.</p>
+  </li>
+  <li>
+    <h3 id="get-key">Get an API key</h3>
+    <p>Go to <a href="{{ site.gemini_keys }}" rel="noopener">aistudio.google.com/apikey</a>, sign in with your Google account, choose <strong>Create API key</strong>, and copy the key it shows you.</p>
+    <div class="callout warn"><b>Treat the key like a password.</b><span>Anyone who has it can use your Gemini quota. Don't paste it into chats, emails or screenshots. If it leaks, delete it in AI Studio and make a new one.</span></div>
+  </li>
+  <li>
+    <h3 id="open-account">Open PanNex settings</h3>
+    <p>Settings live on the <strong>Account</strong> page. Click your name at the bottom of the left sidebar. In a narrow window, click your initials at the top right instead.</p>
+    <figure><img src="{{ url_for('static', filename='site/img/sidebar-account.webp') }}" width="170" height="70" alt="The account button at the bottom of the PanNex sidebar, showing the account name" loading="lazy" style="width:auto;max-width:240px"><figcaption>The account button, bottom left.</figcaption></figure>
+  </li>
+  <li>
+    <h3 id="ai-section">Find the AI section</h3>
+    <p>Scroll to <strong>AI (Gemini API key)</strong>. Until you add a key it says <em>AI is off. Using built-in rules.</em></p>
+    <figure><img src="{{ url_for('static', filename='site/img/ai-off.webp') }}" width="550" height="144" alt="The AI (Gemini API key) section on the Account page, saying AI is off and offering a field to paste a key" loading="lazy"><figcaption>The AI section in the desktop app, before a key is added.</figcaption></figure>
+  </li>
+  <li>
+    <h3 id="enter-key">Paste the key and save it</h3>
+    <p>Paste your key into the field and choose <strong>Save key</strong>. The field hides what you paste; the eye button shows it if you want to check it.</p>
+    <figure><img src="{{ url_for('static', filename='site/img/ai-paste.webp') }}" width="550" height="144" alt="A key pasted into the field, hidden as dots, with the Save key button" loading="lazy"><figcaption>The key is hidden as you paste it.</figcaption></figure>
+  </li>
+  <li>
+    <h3 id="test">Check that it works</h3>
+    <p>The section now reads <em>AI is on</em>, with the last four characters of your key so you can tell which one is saved.</p>
+    <figure><img src="{{ url_for('static', filename='site/img/ai-on.webp') }}" width="550" height="144" alt="The AI section saying AI is on, with the end of the key and a Remove key button" loading="lazy"><figcaption>Saved. PanNex shows only the end of the key.</figcaption></figure>
+    <p>Saving doesn't contact Google, so to test the key, open <strong>Assistant</strong> and ask something about your spending. Each answer is labelled with what wrote it: <strong>Gemini AI</strong> means the key works. <strong>Built-in rules</strong> means PanNex couldn't use it (see <a href="#troubleshooting">troubleshooting</a>).</p>
+    <figure><img src="{{ url_for('static', filename='site/img/assistant-rules.webp') }}" width="560" height="190" alt="The PanNex assistant answering a question, with the label Built-in rules under the answer" loading="lazy"><figcaption>An answer from built-in rules. With a working key, the label says Gemini AI.</figcaption></figure>
+  </li>
+  <li>
+    <h3 id="features">Use the AI features</h3>
+    <p>There's nothing else to switch on and no restart. The assistant, categories, statement import and voice input start using Gemini straight away. If a call fails, PanNex quietly falls back to built-in rules for that request.</p>
+  </li>
+</ol>
+
+<h2 id="privacy">What's sent to Google</h2>
+<p>Nothing is sent until you use an AI feature. Then PanNex sends only what that feature needs, straight from your computer to Google's Gemini API:</p>
+<table>
+  <thead><tr><th>When you…</th><th>PanNex sends</th></tr></thead>
+  <tbody>
+    <tr><td>Ask the assistant a question</td><td>Your question, this month's totals by category, your income and spending cap, your savings goals, and up to 25 of this month's expenses (date, amount, category, description)</td></tr>
+    <tr><td>Add an expense it can't sort by itself</td><td>That expense's description and your list of categories</td></tr>
+    <tr><td>Import a PDF or photo of a statement</td><td>The file</td></tr>
+    <tr><td>Use voice input without system speech recognition</td><td>The recording</td></tr>
+    <tr><td>Open insights or the weekly summary</td><td>This month's or this week's totals by category</td></tr>
+  </tbody>
+</table>
+<p>Your name, email and password are never sent. How Google handles what it receives is set by <a href="{{ site.gemini_terms }}" rel="noopener">Google's Gemini API terms</a>; on the free tier, Google may use it to improve its products.</p>
+
+<h2 id="security">Where the key is kept</h2>
+<p>The key is saved in a settings file on your computer, and sent only to Google, in a request header (never in a web address):</p>
+<pre data-lang="bash" data-label="Linux">~/.config/PanNex/config.json</pre>
+<pre data-lang="bash" data-label="Windows">%APPDATA%\PanNex\config.json</pre>
+<p>The file is created so that only your user account can read it. It isn't encrypted, so anyone who can sign in as you on this computer could read it. PanNex never shows the whole key again after you save it.</p>
+
+<h2 id="cost">Cost, limits and internet</h2>
+<ul>
+  <li><strong>Cost:</strong> Google AI Studio has a free tier with daily limits, which is plenty for one person's budget. If you turn on billing for your Google project, use beyond the free tier is charged by Google; see <a href="{{ site.gemini_pricing }}" rel="noopener">Gemini API pricing</a>. PanNex itself charges nothing.</li>
+  <li><strong>Limits:</strong> if Google says you've used up your quota, PanNex pauses AI calls for a while (up to an hour) and uses built-in rules in the meantime.</li>
+  <li><strong>Internet:</strong> AI needs a connection. Everything else in the desktop app works offline.</li>
+  <li><strong>Cloud, not local:</strong> answers are made on Google's servers. Local models aren't supported.</li>
+</ul>
+
+<h2 id="turn-off">Turn AI off or remove the key</h2>
+<p>On the Account page, choose <strong>Remove key</strong>. AI turns off at once, the key is wiped from the settings file, and PanNex goes back to built-in rules. To revoke the key everywhere, also delete it in <a href="{{ site.gemini_keys }}" rel="noopener">AI Studio</a>.</p>
+<p>To remove it by hand, close PanNex and delete the <code>config.json</code> file shown above.</p>
+
+<h2 id="self-hosting">Running your own copy of the website</h2>
+<p>If you host PanNex yourself, AI is set by environment variables on the server, not in the app:</p>
+<pre data-lang="bash"># required: your Gemini API key
+export GEMINI_API_KEY="paste-your-key-here"
+# optional: the model, and a backup model tried once if the first is busy
+export GEMINI_MODEL="gemini-3.5-flash-lite"
+export GEMINI_BACKUP_MODEL="gemini-3.1-flash-lite"</pre>
+<p>Keep the key in your host's secret settings or a <code>.env</code> file that isn't committed; it's only ever read on the server.</p>
+
+<h2 id="troubleshooting">Troubleshooting</h2>
+<details><summary>“That doesn't look like a Gemini API key.”</summary>
+  <p>Part of the key is missing, or extra characters came along. Copy it again from AI Studio. A key is one string of letters, numbers, dashes and underscores, with no spaces.</p></details>
+<details><summary>Answers still say Built-in rules</summary>
+  <p>Check that you're online, that the key still exists in AI Studio, and that you haven't hit the free tier's daily limit. After a quota error PanNex waits before trying Gemini again, so a new key may take up to an hour to be used. Removing and saving the key again doesn't reset that wait; restarting PanNex does.</p></details>
+<details><summary>“Voice input needs a Gemini API key.”</summary>
+  <p>This system has no built-in speech recognition PanNex can use, so voice goes through Gemini. Add a key, or type instead: “chai 20, auto 80” works the same.</p></details>
+<details><summary>A PDF statement won't import</summary>
+  <p>PDFs and photos are read with AI, so they need a key. CSV exports from your bank or UPI app work without one.</p></details>
+
+<h2 id="faq">Questions</h2>
+<details><summary>Do I need AI to use PanNex?</summary><p>No. Every part of PanNex works with built-in rules. AI makes the assistant more flexible and reads more kinds of statements.</p></details>
+<details><summary>Can I use OpenAI, Claude or a local model?</summary><p>Not at the moment. PanNex only talks to Google Gemini.</p></details>
+<details><summary>Does the key leave my computer?</summary><p>Only to Google, with each AI request. It isn't sent to PanNex or anyone else, and it isn't synced anywhere.</p></details>
+<details><summary>Will AI give me investment advice?</summary><p>No. The assistant helps with everyday budgeting and declines questions about investments, tax or legal matters.</p></details>
+{% endblock %}

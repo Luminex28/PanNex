@@ -1,0 +1,36 @@
+{% extends "site/_base.html" %}
+{% block title %}{{ page_title }} · PanNex docs{% endblock %}
+{% block content %}
+<div class="wrap docs">
+  <aside class="docs-side" aria-label="Documentation">
+    <div class="search" role="search">
+      <svg aria-hidden="true"><use href="#i-search"/></svg>
+      <label class="sr-only" for="doc-search">Search the docs</label>
+      <input id="doc-search" type="search" placeholder="Search the docs" autocomplete="off" aria-controls="doc-results">
+      <kbd aria-hidden="true">/</kbd>
+      <div class="results" id="doc-results" hidden></div>
+    </div>
+    <nav class="docs-nav" aria-label="Pages">
+      <span class="grp">Guides</span>
+      {% for d in docs %}
+      <a href="{{ site.docs }}{{ '/' + d.slug if d.slug }}" {% if doc and d.slug == doc.slug %}aria-current="page"{% endif %}>{{ d.title }}</a>
+      {% endfor %}
+      <span class="grp">Elsewhere</span>
+      <a href="{{ site.download }}">Download</a>
+      <a href="{{ site.privacy }}">Privacy policy</a>
+      <a href="{{ site.github }}" rel="noopener">Source on GitHub ↗</a>
+    </nav>
+  </aside>
+  <article class="prose" data-doc>
+    <div class="crumb"><a href="{{ site.docs }}">Docs</a><span aria-hidden="true">/</span><span>{{ page_title }}</span></div>
+    {% block doc %}{% endblock %}
+    {% set i = (docs|map(attribute='slug')|list).index(doc.slug) if doc else -1 %}
+    {% if doc %}<nav class="pager" aria-label="More docs">
+      {% if i > 0 %}{% set p = docs[i - 1] %}<a href="{{ site.docs }}{{ '/' + p.slug if p.slug }}"><small>Previous</small>{{ p.title }}</a>{% endif %}
+      {% if i < docs|length - 1 %}{% set n = docs[i + 1] %}<a class="next" href="{{ site.docs }}/{{ n.slug }}"><small>Next</small>{{ n.title }}</a>{% endif %}
+    </nav>{% endif %}
+  </article>
+  <nav class="toc" id="toc" aria-label="On this page"><b>On this page</b></nav>
+</div>
+{% endblock %}
+{% block scripts %}<script>window.DOC_INDEX = {{ doc_index|tojson }};</script>{% endblock %}
