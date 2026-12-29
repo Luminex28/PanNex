@@ -323,6 +323,12 @@ CREATE TABLE IF NOT EXISTS split_settlements (
     amount {_NUM} NOT NULL CHECK (amount > 0),
     date TEXT NOT NULL,
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rate_hits (
+    k TEXT NOT NULL,
+    minute INTEGER NOT NULL,
+    n INTEGER NOT NULL,
+    PRIMARY KEY (k, minute)
 )
 """
 
@@ -479,6 +485,24 @@ def delete_user(user_id):
         for t in _SPLIT_TABLES + ("expenses", "budgets", "recurring", "goals", "categories", "password_resets", "user_photos"):  # explicit: SQLite FK cascade needs a pragma
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (user_id,))
         c.execute("DELETE FROM users WHERE id=?", (user_id,))
+
+
+# ---------------- rate limits ----------------
+# Counted in the database, not in memory: Vercel runs several copies of the app and restarts them often,
+# so an in-memory count would be split between copies and forgotten on every cold start.
+def count_hit(key, minute):
+    """Count one request for `key` in this minute and return how many there have been. Drops old minutes now and then."""
+    with conn() as c:
+        n = c.execute("INSERT INTO rate_hits(k, minute, n) VALUES (?,?,1) ON CONFLICT(k, minute) DO UPDATE SET n = rate_hits.n + 1"
+                      " RETURNING n", (key, minute)).fetchone()["n"]
+        if random.random() < 0.02:
+            c.execute("DELETE FROM rate_hits WHERE minute < ?", (minute - 2,))
+    return n
+
+
+def clear_rate_hits():
+    with conn() as c:
+        c.execute("DELETE FROM rate_hits")
 
 
 def purge_old_guests(days=7):

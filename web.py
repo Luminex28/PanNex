@@ -1,5 +1,6 @@
 """Helpers shared by the route modules: error replies, rate limits, input checks."""
 import functools
+import logging
 import math
 import os
 import re
@@ -17,27 +18,32 @@ def err(msg, code=400):
     return jsonify({"error": msg}), code
 
 
-_hits = {}
+log = logging.getLogger("web")
 
 
 def _limiter(env_name, default):
-    """Small in-memory rate limiter, keyed by signed-in user (or client IP) and endpoint."""
+    """Rate limit per signed-in user (or client IP) and endpoint, per clock minute, counted in the database
+    so every copy of the app shares one count (see db.count_hit)."""
     def deco(fn):
         @functools.wraps(fn)
         def wrapper(*a, **k):
             limit = int(os.getenv(env_name, default))
             who = f"u{g.user['id']}" if getattr(g, "user", None) else (
                 request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote_addr or "?")
-            now, key = time.monotonic(), (who, request.endpoint)
-            if len(_hits) > 5000:
-                _hits.clear()
-            recent = [t for t in _hits.get(key, []) if now - t < 60]
-            if len(recent) >= limit:
+            try:
+                n = db.count_hit(f"{who}|{request.endpoint}", int(time.time() // 60))
+            except Exception:   # never lock everyone out because the counter failed
+                log.exception("rate limit check failed")
+                n = 0
+            if n > limit:
                 return err("Too many requests. Please slow down and try again in a minute.", 429)
-            _hits[key] = recent + [now]
             return fn(*a, **k)
         return wrapper
     return deco
+
+
+def reset_rate_limits():
+    db.clear_rate_hits()
 
 
 rate_limited = _limiter("RATE_LIMIT_PER_MIN", 40)   # AI endpoints

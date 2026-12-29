@@ -29,7 +29,7 @@ import mailer  # noqa: E402
 import split_routes  # noqa: E402  (split bills and households)
 import statement  # noqa: E402
 from accounts import GOOGLE_CLIENT_ID, _pw_version  # noqa: E402
-from web import DESKTOP, _clean_expense, _hits, _month_arg, err, rate_limited  # noqa: E402,F401  (_hits: used by tests)
+from web import DESKTOP, _clean_expense, _month_arg, err, rate_limited, reset_rate_limits  # noqa: E402,F401  (reset_rate_limits: used by tests)
 
 
 logging.basicConfig(level=logging.INFO)

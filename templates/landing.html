@@ -58,6 +58,7 @@
   .btn.primary { background: var(--green); color: var(--on-green); border-color: var(--green); }
   .btn.primary:hover { background: var(--green-2); }
   .btn svg { width: 18px; height: 18px; flex: none; }
+  .btn[aria-busy] { opacity: .7; cursor: progress; }
   .meta { margin-top: 14px; font-size: 14px; color: var(--label2); }
 
   .shots { position: relative; padding-bottom: 40px; }
@@ -131,7 +132,9 @@
           <a class="btn primary dl-btn" id="main-dl" href="#download">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
             <span>Download</span></a>
-          <a class="btn web-link" href="/app">Use it in your browser</a>
+          <a class="btn" id="try-demo" href="/app/login" title="Opens PanNex with sample data. No sign-up; it's deleted after 7 days.">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+            <span>Try the demo</span></a>
         </div>
         <p class="meta" id="meta">For Linux and Windows. Your data stays on your computer.</p>
       </div>
@@ -276,6 +279,20 @@ fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
     }
   })
   .catch(() => {});
+
+// Try the demo: a sample-data account in one click, straight to the dashboard (no sign-up). A POST, so link previews
+// and prefetchers never create accounts; without JavaScript the link opens the sign-in page, which has the same button.
+const demo = document.querySelector("#try-demo");
+demo.addEventListener("click", async (e) => {
+  e.preventDefault();
+  if (demo.getAttribute("aria-busy")) return;
+  demo.setAttribute("aria-busy", "true");
+  demo.querySelector("span").textContent = "Opening the demo…";
+  try {
+    const r = await fetch("/api/auth/guest", { method: "POST", headers: { "Content-Type": "application/json", "X-BB": "1" }, body: "{}" });
+    location.href = r.ok ? "/app" : "/app/login";
+  } catch (_) { location.href = "/app/login"; }
+});
 
 document.querySelectorAll(".cmd button").forEach((b) => b.addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1500); } catch (_) {}

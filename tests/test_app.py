@@ -316,11 +316,21 @@ class FeatureTests(unittest.TestCase):
         self.assertIn("text", w)
 
     def test_rate_limit(self):
-        app_module._hits.clear()
+        app_module.reset_rate_limits()
         with mock.patch.dict(os.environ, {"RATE_LIMIT_PER_MIN": "3"}):
             codes = [self.c.get("/api/weekly").status_code for _ in range(5)]
-        app_module._hits.clear()
+        app_module.reset_rate_limits()
         self.assertEqual(codes, [200, 200, 200, 429, 429])
+
+    def test_rate_limit_count_lives_in_the_database(self):
+        # Every copy of the app on Vercel reads the same count, so the limit can't be dodged by landing on another copy
+        app_module.reset_rate_limits()
+        self.assertEqual([db.count_hit("a|x", 100) for _ in range(3)], [1, 2, 3])
+        self.assertEqual(db.count_hit("a|x", 101), 1)        # a new minute starts again
+        self.assertEqual(db.count_hit("b|x", 100), 1)        # and each user and endpoint has its own count
+        app_module.reset_rate_limits()
+        with mock.patch.object(db, "count_hit", side_effect=RuntimeError("db down")):
+            self.assertEqual(self.c.get("/api/weekly").status_code, 200)   # a broken counter never locks people out
 
 
 class ConnectionReuseTests(unittest.TestCase):
@@ -510,6 +520,7 @@ class AuthTests(unittest.TestCase):
         html = r.get_data(as_text=True)
         self.assertEqual(r.status_code, 200)
         self.assertIn('id="top-dl"', html)                # download button in the header
+        self.assertIn('id="try-demo"', html)              # one-click demo in the hero
         self.assertIn('href="/app"', html)
         self.assertNotIn('id="auth-form"', html)
         self.assertEqual(c.get("/app/").headers["Location"], "/app")
@@ -619,11 +630,11 @@ class AuthTests(unittest.TestCase):
         self.assertIsNone(db.get_user_by_email("bye@example.com"))
 
     def test_auth_rate_limit(self):
-        app_module._hits.clear()
+        app_module.reset_rate_limits()
         c = new_client(guest=False)
         with mock.patch.dict(os.environ, {"AUTH_RATE_LIMIT_PER_MIN": "2"}):
             codes = [c.post("/api/auth/login", json={"email": "x@y.zz", "password": "whatever123"}).status_code for _ in range(4)]
-        app_module._hits.clear()
+        app_module.reset_rate_limits()
         self.assertEqual(codes, [401, 401, 429, 429])
 
 
